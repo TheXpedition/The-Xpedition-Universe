@@ -267,10 +267,10 @@ function rank(g){const rows=g.players.map(p=>{const votes=g.votes.filter(v=>v.ta
 
 function advance(g,at){if(g.phase==='intro')g.phase='hair';else if(PHASES.includes(g.phase)){let i=PHASES.indexOf(g.phase);g.phase=PHASES[i+1]||'runway'}else if(g.phase==='runway'){finishRunway(g);if(g.runwayIndex===g.players.length-1){g.phase='finished';g.results=rank(g)}else g.runwayIndex++}else return;g.until=g.phase==='finished'?null:at+g.durations[g.phase];g.revision++}
 
-export function tick(state,now){const g=JSON.parse(JSON.stringify(state));if(g.pausedAt!==null)return g;while(g.until!==null&&now>=g.until)advance(g,g.until);return g}
+export function tick(state,now){if(state.pausedAt!==null||state.until===null||now<state.until)return state;const g=JSON.parse(JSON.stringify(state));while(g.until!==null&&now>=g.until)advance(g,g.until);return g}
 
 export function dispatch(state,actor,command,now){
- let g=tick(state,now);if(!actor||command.gameId!==g.id||command.phase!==g.phase)fail('Estado desactualizado');
+ let g=tick(state,now);if(g===state)g=JSON.parse(JSON.stringify(state));if(!actor||command.gameId!==g.id||command.phase!==g.phase)fail('Estado desactualizado');
  const player=g.players.some(p=>p.id===actor.id),staff=g.staff.some(p=>p.id===actor.id)&&actor.staff===true;if(!player&&!staff)fail('Sin autorización');
  const a=command.action;
  if(a==='ready'&&player&&g.phase==='lobby'){g.ready=[...new Set([...g.ready,actor.id])]}
