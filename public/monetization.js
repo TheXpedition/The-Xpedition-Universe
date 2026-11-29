@@ -14,8 +14,24 @@ function loadDisplayAds(client){
 }
 async function placeDisplayAd(){
  const config=state.config?.monetization?.adsense;if(adsUnavailable||!config?.enabled)return;
- const main=$('#main');if(!main||!['inicio','explorar','noticias','universo'].includes(state.route)||$('.ad-placement',main))return;
- const section=document.createElement('aside');section.className='ad-placement';section.setAttribute('aria-label','Publicidad');section.dataset.commercial='';const label=document.createElement('span');label.textContent='PUBLICIDAD';const ins=document.createElement('ins');ins.className='adsbygoogle';ins.style.display='block';Object.assign(ins.dataset,{adClient:config.publisher,adSlot:config.slot,adFormat:'auto',fullWidthResponsive:'true'});section.append(label,ins);main.append(section);
+ const main=$('#main');if(!main||$('.ad-placement',main))return;
+ const simulator=state.route==='simuladores';
+ const catalog=simulator?$('#simulatorCatalog',main):null;
+ if(simulator?!catalog:!['inicio','explorar','noticias','universo'].includes(state.route))return;
+ const slot=simulator?config.simulatorSlot:config.slot;if(!slot)return;
+ const section=document.createElement('aside');
+ section.className=simulator?'ad-placement simulator-ad':'ad-placement';
+ section.setAttribute('aria-label','Publicidad');
+ section.dataset.commercial='';
+ const label=document.createElement('span');label.textContent='PUBLICIDAD';
+ const ins=document.createElement('ins');ins.className='adsbygoogle';ins.style.display='block';
+ Object.assign(ins.dataset,{adClient:config.publisher,adSlot:slot,adFormat:simulator?'horizontal':'auto',fullWidthResponsive:simulator?'false':'true'});
+ section.append(label,ins);
+ if(catalog)catalog.before(section);else main.append(section);
  try{await loadDisplayAds(config.publisher);if(section.isConnected)(window.adsbygoogle=window.adsbygoogle||[]).push({});}catch{adsUnavailable=true;section.remove();}
 }
-const displayAdObserver=new MutationObserver(()=>{void placeDisplayAd();});displayAdObserver.observe($('#main'),{childList:true});window.addEventListener('pagehide',()=>displayAdObserver.disconnect());
+const displayAdObserver=new MutationObserver(()=>{void placeDisplayAd();});
+const observeDisplayAds=()=>displayAdObserver.observe($('#main'),{childList:true});
+observeDisplayAds();
+window.addEventListener('pagehide',()=>displayAdObserver.disconnect());
+window.addEventListener('pageshow',event=>{if(event.persisted)observeDisplayAds();});
