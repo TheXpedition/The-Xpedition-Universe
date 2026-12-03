@@ -590,7 +590,7 @@ a{color:#ffdfe9}
 <div class="toast" id="toast"></div>
 
 <script>
-const ALL_PARTICIPANTS = (parent.ShowdownSoloHost?.characters||[]).map(c=>c.name);
+const ALL_PARTICIPANTS = (parent.ShowdownSoloHost?.characters||[]).map(c=>c.name).sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'}));
 
 const SPOTIFY_TRACKS = Array.from(new Set([
   "5IxmmHkTSS5tY7FBOdEfES",

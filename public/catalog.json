@@ -1,5 +1,23 @@
 {
   "roster": [
+    "Camila Francisca",
+    "Natalia Pierce",
+    "Trani",
+    "Janice Johnson",
+    "RuPaul",
+    "La Bruja Del 51",
+    "Jenni Rivera",
+    "Ninel Conde",
+    "Doña Alegría",
+    "La Cukis",
+    "Gloria",
+    "Moto Moto",
+    "Nicolas Maduro",
+    "Gypsy Rose",
+    "Cardi B",
+    "Alyssa Miller",
+    "Yeiner Mena",
+    "Gil de Herrera",
     "Guillermo",
     "Roger",
     "Ari Santana",
@@ -1567,6 +1585,96 @@
     ]
   },
   "characters": [
+    {
+      "name": "Camila Francisca",
+      "image": "personajes/camilafrancisca.png",
+      "exclusiveIcon": true
+    },
+    {
+      "name": "Natalia Pierce",
+      "image": "personajes/nataliapierce.png",
+      "exclusiveIcon": true
+    },
+    {
+      "name": "Trani",
+      "image": "personajes/trani.png",
+      "exclusiveIcon": true
+    },
+    {
+      "name": "Janice Johnson",
+      "image": "personajes/janicejohnson.png",
+      "exclusiveIcon": true
+    },
+    {
+      "name": "RuPaul",
+      "image": "personajes/rupaul.png",
+      "exclusiveIcon": true
+    },
+    {
+      "name": "La Bruja Del 51",
+      "image": "personajes/labrujadel51.png",
+      "exclusiveIcon": true
+    },
+    {
+      "name": "Jenni Rivera",
+      "image": "personajes/jennirivera.png",
+      "exclusiveIcon": true
+    },
+    {
+      "name": "Ninel Conde",
+      "image": "personajes/ninelconde.png",
+      "exclusiveIcon": true
+    },
+    {
+      "name": "Doña Alegría",
+      "image": "personajes/donaalegria.png",
+      "exclusiveIcon": true
+    },
+    {
+      "name": "La Cukis",
+      "image": "personajes/lacukis.png",
+      "exclusiveIcon": true
+    },
+    {
+      "name": "Gloria",
+      "image": "personajes/gloria.png",
+      "exclusiveIcon": true
+    },
+    {
+      "name": "Moto Moto",
+      "image": "personajes/motomoto.png",
+      "exclusiveIcon": true
+    },
+    {
+      "name": "Nicolas Maduro",
+      "image": "personajes/nicolasmaduro.png",
+      "exclusiveIcon": true
+    },
+    {
+      "name": "Gypsy Rose",
+      "image": "personajes/gypsyrose.png",
+      "exclusiveIcon": true
+    },
+    {
+      "name": "Cardi B",
+      "image": "personajes/cardib.png",
+      "exclusiveIcon": true
+    },
+    {
+      "name": "Alyssa Miller",
+      "image": "personajes/alyssamiller.png",
+      "exclusiveIcon": true
+    },
+    {
+      "name": "Yeiner Mena",
+      "image": "personajes/yeinermena.png",
+      "exclusiveIcon": true
+    },
+    {
+      "name": "Gil de Herrera",
+      "image": "personajes/gildeherrera.png",
+      "exclusiveIcon": true
+    },
     {
       "name": "Guillermo",
       "image": "personajes/guillermo.png",
