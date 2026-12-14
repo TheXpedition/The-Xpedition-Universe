@@ -8,16 +8,18 @@ const start=source.indexOf('function renderChallenges(root){');
 const end=source.indexOf('function renderShop(root){',start);
 const markup=source.slice(start,end);
 
-test('The Last Grip and Bonju Chef remain the only two playable challenge cards',()=>{
+test('The existing playable cards and The Last Standing link to their own lobbies',()=>{
  assert(start>0&&end>start);
  assert(markup.includes('href="/juegos/last-grip/"'));
  assert(markup.includes('href="/juegos/bonju-chef/"'));
- assert.equal((markup.match(/class="featured-challenge(?: chef)?"/g)||[]).length,2);
+ assert(markup.includes('href="/juegos/hot-potato/index.html"'));
+ assert.equal(WORLD_CHALLENGE_CARDS.find(c=>c.id==='the-last-standing').lobby,'/juegos/the-last-standing/');
+ assert.equal(WORLD_CHALLENGE_CARDS.filter(c=>c.lobby).length,1);
  assert.doesNotMatch(markup,/challenge-catalog-heading|challenge-world-card|challenge-dodge-card|challenge-preview|ELIGE TU PRÓXIMO DESAFÍO/);
  assert.doesNotMatch(markup,/new WorldScene/);
 });
 
-test('fourteen supplied artwork cards appear immediately after active cards with no new section heading or entry controls',()=>{
+test('fourteen supplied artwork cards retain their order and only the live challenge opens a lobby',()=>{
  assert.equal(WORLD_CHALLENGE_CARDS.length,14);
  assert.equal(new Set(WORLD_CHALLENGE_CARDS.map(c=>c.id)).size,14);
  const expected=['apo-cars','gym-camila','the-hunt','the-x-feud','the-last-standing','critical-flow','the-brain','the-witching-hour','make-that-noise','death-zone','tactical-sketch','bunker-grid','shatter-point','knockout'];
@@ -34,7 +36,8 @@ test('fourteen supplied artwork cards appear immediately after active cards with
  assert(markup.includes('<article class="featured-challenge challenge-informative"'));
  assert(markup.includes('loading="lazy" decoding="async"'));
  const cards=markup.slice(markup.indexOf('WORLD_CHALLENGE_CARDS.map(item=>'));
- assert(!cards.includes('href='),'Informative cards cannot navigate to lobbies');
+ assert.match(cards,/item\.lobby\?[^<]*<a class="featured-challenge" href=/);
+ assert.equal((cards.match(/href=/g)||[]).length,1);
  assert(!cards.includes('<button'),'Informative cards cannot create buy, enter or preview buttons');
  assert.doesNotMatch(markup,/PRÓXIMAS PRUEBAS|MÁS RETOS|PROXIMAS PRUEBAS/);
 });

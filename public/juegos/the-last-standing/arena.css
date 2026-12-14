@@ -1,0 +1,221 @@
+#arena.standing-arena{
+ position:relative;
+ isolation:isolate;
+ flex:1 0 280px;
+ min-height:280px;
+ background:#245d61;
+ border:0;
+}
+.standing-river{
+ position:absolute;
+ inset:0;
+ display:block;
+ width:100%;
+ height:100%;
+ object-fit:cover;
+ object-position:50% 37%;
+ user-select:none;
+ pointer-events:none;
+}
+#arena.standing-arena::after{
+ content:"";
+ position:absolute;
+ inset:0;
+ z-index:1;
+ background:linear-gradient(0deg,#17110f 0%,transparent 16%),linear-gradient(180deg,#28150f30,transparent 20%);
+ pointer-events:none;
+}
+#arena.standing-arena #platforms{
+ --deck-span:15.5cqw;
+ --actor-height:clamp(37px,15.4cqh,142px);
+ --platform-height:clamp(20px,10.5cqh,106px);
+ position:absolute;
+ inset:0;
+ margin:0;
+ padding:0;
+ list-style:none;
+}
+.standing-lane{
+ --deck-width:calc(var(--deck-span) * var(--scale));
+ --pier-height:min(calc(var(--platform-height) * var(--scale)),calc(var(--deck-width) * .47));
+ position:absolute;
+ z-index:var(--depth);
+ top:var(--y);
+ left:var(--x);
+ width:var(--deck-width);
+ height:0;
+ transform:translateX(-50%);
+}
+.standing-structure{
+ position:absolute;
+ top:0;
+ left:2%;
+ width:96%;
+ height:var(--pier-height);
+ background:url("art/platform-river.webp") center top/100% 100% no-repeat;
+ pointer-events:none;
+}
+.standing-actor{
+ position:absolute;
+ bottom:calc(var(--pier-height) * -.13);
+ left:50%;
+ width:calc(var(--deck-width) * .78);
+ height:min(calc(var(--actor-height) * var(--scale)),calc(var(--deck-width) * .79));
+ transform:translateX(-50%);
+ pointer-events:none;
+}
+.standing-body{
+ position:absolute;
+ inset:0;
+}
+.standing-sprite{
+ position:absolute;
+ inset:0;
+ display:block;
+ width:100%;
+ height:100%;
+ object-fit:contain;
+ object-position:bottom center;
+ transform-origin:50% 98%;
+ animation:standing-balance var(--sway-speed) ease-in-out var(--sway-delay) infinite;
+}
+@keyframes standing-balance{
+ 0%,100%{transform:rotate(-2.2deg) skewX(-1.5deg) scaleY(.99)}
+ 48%{transform:rotate(2.1deg) skewX(1.6deg) scaleY(.975)}
+}
+.standing-label{
+ position:absolute;
+ left:50%;
+ bottom:calc(100% + 2px);
+ transform:translateX(-50%);
+ display:flex;
+ align-items:center;
+ gap:4px;
+ width:max-content;
+ max-width:134%;
+ padding:3px 10px;
+ border:0;
+ border-radius:2px;
+ clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);
+ background:linear-gradient(120deg,#69422e,#201510 52%);
+ color:#fff4e3;
+ text-align:center;
+ font:italic 700 clamp(11px,1.18vw,17px)/1.12 "World Condensed",system-ui,sans-serif;
+ text-transform:uppercase;
+ white-space:nowrap;
+ box-shadow:0 1px 3px #160c0a9c;
+}
+.standing-name{
+ min-width:0;
+ overflow:hidden;
+ text-overflow:ellipsis;
+}
+.standing-answer-status{
+ display:grid;
+ flex:none;
+ place-items:center;
+ height:1.15em;
+ width:1.15em;
+ border-radius:100%;
+ background:#43607a;
+ color:#fff;
+ font-weight:850;
+}
+.standing-answer-status[data-status="correct"]{background:#25644a}
+.standing-answer-status[data-status="wrong"]{background:#963d33}
+.standing-answer-status[data-status="missing"]{background:#705334}
+.standing-winner .standing-label{border-color:#ffcc7c;color:#ffcc7c;box-shadow:0 0 12px #f0a330cc}
+.standing-chatting{z-index:101}
+.standing-bubble{
+ position:absolute;
+ left:50%;
+ bottom:calc(100% + 1.6em + 6px);
+ width:max-content;
+ max-width:min(138%,160px);
+ margin:0;
+ padding:5px 8px;
+ transform:translateX(-50%);
+ border:1px solid #e6c18b;
+ border-radius:7px;
+ background:#fff0d4;
+ color:#2d1e13;
+ box-shadow:0 3px 8px #140b0870;
+ overflow-wrap:anywhere;
+ font:700 clamp(10px,1vw,14px)/1.28 system-ui,sans-serif;
+}
+.standing-bubble::after{
+ content:"";
+ position:absolute;
+ top:100%;
+ left:calc(50% - 5px);
+ border:5px solid transparent;
+ border-top-color:#fff0d4;
+}
+.standing-lane[data-motion="falling"] .standing-actor{
+ animation:standing-drop 730ms cubic-bezier(.34,.05,.73,.33) var(--fall-delay) both;
+}
+.standing-lane[data-motion="falling"] .standing-sprite{animation:none}
+@keyframes standing-drop{
+ 0%{transform:translateX(-50%) rotate(0)}
+ 20%{transform:translate(-50%,-8%) rotate(calc(-7deg * var(--water-side)))}
+ 82%{transform:translate(calc(-50% + 34% * var(--water-side)),calc(var(--pier-height) * .92)) rotate(calc(22deg * var(--water-side)))}
+ 100%{transform:translate(calc(-50% + 36% * var(--water-side)),calc(var(--pier-height) * 1.02)) rotate(calc(11deg * var(--water-side)))}
+}
+.standing-lane[data-motion="water"] .standing-actor{
+ transform:translate(calc(-50% + 36% * var(--water-side)),calc(var(--pier-height) * 1.02));
+}
+.standing-lane[data-motion="water"] .standing-sprite{
+ transform:translateY(49%) scale(.94);
+ clip-path:inset(0 0 49% 0 round 0 0 34% 34%);
+ filter:grayscale(1) brightness(.83);
+ animation:none;
+}
+.standing-lane[data-motion="water"] .standing-label,
+.standing-lane[data-motion="water"] .standing-bubble{margin-bottom:-31%;filter:grayscale(1)}
+.standing-spray{
+ position:absolute;
+ z-index:3;
+ top:calc(var(--pier-height) * .92);
+ left:calc(50% + 24% * var(--water-side));
+ width:53%;
+ height:clamp(7px,1.9cqh,19px);
+ border-top:2px solid #dcffffcc;
+ border-bottom:2px solid #defffcaa;
+ border-radius:50%;
+ transform:translateX(-50%) scale(.35);
+ opacity:0;
+ pointer-events:none;
+}
+.standing-lane[data-motion="falling"] .standing-spray{
+ animation:standing-splash 430ms ease-out calc(var(--fall-delay) + 560ms) both;
+}
+.standing-lane[data-motion="water"] .standing-spray{opacity:.32;transform:translateX(-50%) scale(.78)}
+@keyframes standing-splash{
+ 0%{opacity:0;transform:translateX(-50%) scale(.32)}
+ 20%{opacity:1}
+ 100%{opacity:.28;transform:translateX(-50%) scale(1.2)}
+}
+@media(max-width:700px) and (orientation:portrait){
+ #arena.standing-arena{
+  flex-basis:248px;
+  min-height:248px;
+ }
+ .standing-river{object-position:44% 62%}
+ #arena.standing-arena #platforms{
+  --deck-span:21cqw;
+  --actor-height:clamp(31px,12.8cqh,85px);
+  --platform-height:clamp(15px,10.4cqh,50px);
+ }
+ .standing-lane{--scale:var(--touch-scale);top:var(--touch-y);left:var(--touch-x);z-index:var(--touch-depth)}
+ .standing-lane.standing-chatting{z-index:101}
+ .standing-label{padding:2px 7px;max-width:142%;font-size:clamp(10px,2.65vw,13px)}
+ .standing-bubble{padding:4px 5px;max-width:min(172%,125px);font-size:10px}
+}
+@media(max-height:515px) and (orientation:landscape){
+ #arena.standing-arena{flex-basis:227px;min-height:227px}
+}
+@media(prefers-reduced-motion:reduce){
+ .standing-sprite,.standing-lane[data-motion="falling"] .standing-actor,
+ .standing-lane[data-motion="falling"] .standing-spray{animation:none}
+}
+.standing-below-cut .standing-actor{filter:grayscale(1)}

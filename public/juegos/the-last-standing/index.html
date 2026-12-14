@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Last Standing · The Xpedition World</title>
+<link rel="stylesheet" href="/juegos/last-grip/lobby.css">
+<link rel="stylesheet" href="/juegos/the-last-standing/style.css">
+<link rel="stylesheet" href="/juegos/the-last-standing/arena.css">
+<link rel="stylesheet" href="/juegos/the-last-standing/quiz.css">
+<link rel="stylesheet" href="/juegos/art/fonts.css">
+</head>
+<body>
+<header class="top">
+ <a href="/juegos/?view=play" class="brand">THE <b>XPEDITION</b><small>APOCALYPSE II</small></a>
+ <div class="episode"><h1>The Last Standing</h1><div class="episode-meta"><strong id="phase" role="status">Conectando…</strong><span id="quiz-category-compact"></span></div></div>
+ <div id="quiz-round" class="quiz-round" hidden><strong></strong><span></span></div>
+ <div id="quiz-clock-compact" class="quiz-clock-compact" role="timer" aria-label="Tiempo disponible" hidden></div>
+ <button id="sound" class="icon" aria-label="Silenciar sonido" aria-pressed="true"></button>
+ <button id="rules-button" class="icon" aria-label="Cómo jugar">?</button>
+ <button id="staff" class="icon" aria-controls="direction" aria-expanded="false" aria-label="Dirección" hidden></button>
+</header>
+<main>
+ <section id="lobby" class="grip-lobby" aria-label="Lobby de The Last Standing">
+  <section class="grip-welcome">
+   <img class="grip-lobby-logo" src="/juegos/challenge-catalog/art/the-last-standing.webp" alt="The Last Standing">
+   <span class="eyebrow">EQUILIBRIO · RESISTENCIA · ALTURA</span>
+   <h1>EL ÚLTIMO EN PIE</h1>
+   <p>Veinte preguntas para clasificar. En la final, cada respuesta cuenta.</p>
+   <div id="actions" class="grip-entry"></div>
+   <small id="lobby-note"></small>
+   <a class="grip-world-link" href="/juegos/?view=challenges">← Volver a Desafíos</a>
+  </section>
+  <section class="grip-roster">
+   <div class="grip-roster-heading"><div><span class="eyebrow">EL RECINTO</span><h2>PARTICIPANTES</h2></div><strong id="seats">0 <small>/ 14</small></strong></div>
+   <div id="slots" aria-label="Plazas del lobby"></div>
+   <div id="lobby-controls" class="grip-lobby-controls"></div>
+   <small class="grip-lobby-note">Dirección abre el lobby e inicia. Las plazas vacías se conservan hasta elegir cómo llenarlas.</small>
+  </section>
+ </section>
+ <section id="arena" aria-label="Arena de The Last Standing" hidden>
+  <img class="standing-river" src="/juegos/the-last-standing/art/river.webp" alt="" fetchpriority="high">
+  <ol id="platforms" aria-label="Plataformas"></ol>
+  <p id="result" role="status" hidden></p>
+ </section>
+ <div class="quiz-dock">
+  <div id="quiz-clock" hidden>
+   <svg class="quiz-dial" viewBox="0 0 112 112" aria-hidden="true">
+    <circle class="quiz-dial-ring" cx="56" cy="56" r="45"></circle>
+    <circle class="quiz-dial-fill" cx="56" cy="56" r="45" pathLength="100"></circle>
+   </svg>
+   <span class="quiz-clock-label">Tiempo</span>
+   <strong class="quiz-clock-value"></strong>
+  </div>
+  <section id="quiz" aria-label="Preguntas y resultados" hidden></section>
+ </div>
+ <div id="arena-notices">
+  <div id="announcement" role="status" hidden><strong id="announcement-by"></strong><p id="announcement-text"></p></div>
+ </div>
+ <footer>
+  <button id="chat-button" aria-controls="chat" aria-expanded="false" aria-keyshortcuts="T" hidden>Chat</button>
+  <span id="notice" role="status"></span>
+  <button id="return-home" class="primary" hidden>Regresar al refugio</button>
+ </footer>
+</main>
+<aside id="direction" class="panel" aria-label="Dirección" hidden>
+ <div class="panel-heading"><h2>Dirección</h2><button data-close="direction" aria-label="Cerrar Dirección">×</button></div>
+ <div id="staff-actions"></div>
+ <form id="announce-form" hidden><label for="announce-text">Anuncio al reto</label><div class="entry"><input id="announce-text" maxlength="220" required><button>Enviar</button></div></form>
+ <p id="staff-note" role="status"></p>
+</aside>
+<aside id="chat" class="panel" aria-label="Chat del reto" hidden>
+ <div class="panel-heading"><h2>Chat</h2><button data-close="chat" aria-label="Cerrar chat">×</button></div>
+ <ol id="messages" role="log" aria-label="Mensajes"></ol>
+ <form id="chat-form" class="entry"><input id="chat-text" maxlength="220" aria-label="Mensaje al reto" required><button>Enviar</button></form>
+</aside>
+<dialog id="rules"><h2>Cómo jugar</h2><p>Tienes 10 segundos para opción múltiple y verdadero o falso, y 15 para ordenar o unir. Confirma antes de que termine el tiempo. Un acierto suma de 500 a 1.000 puntos según la rapidez. Un error o una pregunta en blanco vale 0.</p><p>Los siete primeros pasan a la final. Quien lidere el marcador elige la primera categoría. Luego, la respuesta correcta más rápida elige la siguiente. Si todos aciertan, cae quien respondió último.</p><form method="dialog"><button>Entendido</button></form></dialog>
+<dialog id="cancel"><h2>Cancelar The Last Standing</h2><p>Los concursantes podrán volver a sus refugios.</p><form method="dialog"><button value="keep">Seguir jugando</button> <button value="cancel" class="primary">Cancelar reto</button></form></dialog>
+<script type="module" src="/juegos/the-last-standing/client.mjs"></script>
+</body>
+</html>

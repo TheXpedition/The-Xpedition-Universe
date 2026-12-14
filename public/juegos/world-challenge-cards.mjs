@@ -1,11 +1,11 @@
-// Tarjetas informativas: no se conectan a lobbies ni conceden acceso a desafíos.
+// Solo los retos con lobby enlazan a una partida desde el catálogo.
 // Los logos son imágenes originales aportadas por el creador de The Xpedition.
 export const WORLD_CHALLENGE_CARDS=Object.freeze([
   Object.freeze({id:"apo-cars",title:"Apo-Cars",category:"CARRERAS · AUTOS · VELOCIDAD",description:"Circuito de carreras apocalípticas: velocidad, maniobras y adelantamientos.",image:"/juegos/challenge-catalog/art/apo-cars.webp"}),
   Object.freeze({id:"gym-camila",title:"Gym Camila",category:"DEPORTE · GIMNASIO · RESISTENCIA",description:"Pruebas físicas de fuerza, entrenamiento, resistencia y desempeño atlético.",image:"/juegos/challenge-catalog/art/gym-camila.webp"}),
   Object.freeze({id:"the-hunt",title:"The Hunt",category:"BÚSQUEDA · CAZA · EXPLORACIÓN",description:"Rastrea pistas y objetivos por el mundo antes que tus rivales.",image:"/juegos/challenge-catalog/art/the-hunt.webp"}),
   Object.freeze({id:"the-x-feud",title:"The X Feud",category:"PREGUNTAS · EQUIPOS · RESPUESTAS",description:"Dos bandos compiten para descubrir las respuestas más populares.",image:"/juegos/challenge-catalog/art/the-x-feud.webp"}),
-  Object.freeze({id:"the-last-standing",title:"The Last Standing",category:"EQUILIBRIO · RESISTENCIA · ALTURA",description:"Permanece de pie sobre una estructura; el último en mantenerse gana.",image:"/juegos/challenge-catalog/art/the-last-standing.webp"}),
+  Object.freeze({id:"the-last-standing",lobby:"/juegos/the-last-standing/",title:"The Last Standing",category:"EQUILIBRIO · RESISTENCIA · ALTURA",description:"Permanece de pie sobre una estructura; el último en mantenerse gana.",image:"/juegos/challenge-catalog/art/the-last-standing.webp"}),
   Object.freeze({id:"critical-flow",title:"Critical Flow",category:"AGUA · ROMPECABEZAS · LÓGICA",description:"Abre rutas y dirige el flujo de agua a través de mecanismos apocalípticos.",image:"/juegos/challenge-catalog/art/critical-flow.webp"}),
   Object.freeze({id:"the-brain",title:"The Brain",category:"INTELIGENCIA · LÓGICA · ESTRATEGIA",description:"Resuelve desafíos mentales, enigmas y decisiones bajo presión.",image:"/juegos/challenge-catalog/art/the-brain.webp"}),
   Object.freeze({id:"the-witching-hour",title:"The Witching Hour",category:"BRUJAS · ROLES OCULTOS · DEDUCCIÓN",description:"Descubre quién engaña a quién en un juego social de brujas y secretos.",image:"/juegos/challenge-catalog/art/the-witching-hour.webp"}),
