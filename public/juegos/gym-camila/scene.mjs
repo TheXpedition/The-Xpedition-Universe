@@ -15,6 +15,7 @@ const colors={
 const frac=n=>n-Math.floor(n);
 const random=n=>frac(Math.sin(n*73.197)*41527.1413);
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const RIVAL_ALPHA=.64;
 const htmlImage=src=>{const im=new Image();im.decoding='async';im.src=src;return im;};
 const spritePath=id=>new URL('..'+worldAtlasUrl(id,true).replace('/juegos',''),import.meta.url).href;
 
@@ -263,12 +264,16 @@ function signal(ctx,x,y,time,isFinish){
  box(ctx,x-5,y-61,10,11,'#ffca6e');ctx.shadowBlur=0;ctx.globalAlpha=1;
 }
 function caption(ctx,label,x,y,selected,bubble){
- ctx.font='750 13px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
- const w=Math.min(158,ctx.measureText(label).width+15);
- poly(ctx,selected?'#533311ef':'#181014e3',[[x-w/2,y-9],[x+w/2+2,y-9],[x+w/2-2,y+8],[x-w/2-2,y+8]]);
- ctx.fillStyle=selected?'#ffe2a1':'#fff1df';ctx.fillText(label,x,y,w-7);
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ if(label){
+  ctx.font='750 13px system-ui';
+  const w=Math.min(158,ctx.measureText(label).width+15);
+  poly(ctx,selected?'#533311ef':'#181014e3',[[x-w/2,y-9],[x+w/2+2,y-9],[x+w/2-2,y+8],[x-w/2-2,y+8]]);
+  ctx.fillStyle=selected?'#ffe2a1':'#fff1df';ctx.fillText(label,x,y,w-7);
+ }
  if(bubble){ctx.font='600 11px system-ui';const m=Math.min(156,ctx.measureText(bubble).width+13);
-  box(ctx,x-m/2,y-33,m,18,'#1c1114ed');ctx.fillStyle='#f6dec1';ctx.fillText(bubble,x,y-24,m-8);}
+  const center=y-(label?24:0);
+  box(ctx,x-m/2,center-9,m,18,'#1c1114ed');ctx.fillStyle='#f6dec1';ctx.fillText(bubble,x,center,m-8);}
 }
 export function createGymScene(canvas){
  const ctx=canvas.getContext('2d'),backdrop=canvas.parentElement.querySelector('#backdrop');
@@ -388,19 +393,21 @@ export function createGymScene(canvas){
    }
   }
   const visible=players.filter(({runner:r})=>r.stage===stage&&r.x>camera-45&&r.x<camera+width+45);
+  const playerView=players.some(p=>p.id===self&&!p.bot);
   const labels=[];
   visible.sort((a,b)=>Number(a.id===self)-Number(b.id===self));
   for(const p of visible){
-   const r=p.runner,own=p.id===self,cluster=visible.filter(o=>Math.abs(o.runner.x-r.x)<22&&Math.abs(o.runner.y-r.y)<15).length;
-   const spread=cluster>1?(r.x<112?(p.slot-6)*9:(p.slot%5-2)*6):0;
+   const r=p.runner,own=p.id===self,crowded=visible.some(o=>o!==p&&Math.abs(o.runner.x-r.x)<22&&Math.abs(o.runner.y-r.y)<15);
+   const spread=crowded?(r.x<112?(p.slot-6)*9:(p.slot%5-2)*6):0;
    const x=r.x-camera+(own?0:spread),y=r.y,sprite=sprites.get(p.characterId),im=sprite?.im;
+   const opacity=playerView&&!own?RIVAL_ALPHA:1;
    const size=71*castHeightRatio(p.characterId),moving=Math.abs(r.vx)>22;
    const swimming=r.sinking,holding=r.section==='ropes'&&r.grip>=0,climbing=r.climbing,cart=r.section==='cart';
    const sourcePose=swimming?{...r,ground:0,vx:r.face*155}:holding||climbing?{...r,ground:null,vy:-105}:r;
    const pose=runnerMotion(sourcePose,time,motion.get(p.id));
    motion.set(p.id,pose);
-   if(pose.landedNow&&!reduced&&impacts.length<12)impacts.push({x:r.x,y:r.y,t:time,stage});
-   if(r.recovery>.95)ctx.globalAlpha=clamp(1-(r.recovery-.95)*1.35,.48,1);
+   if(pose.landedNow&&!reduced&&impacts.length<12)impacts.push({x:r.x,y:r.y,t:time,stage,opacity});
+   ctx.globalAlpha=opacity*(r.recovery>.95?clamp(1-(r.recovery-.95)*1.35,.48,1):1);
    if(r.ground!==null){ctx.fillStyle='#1b1216a7';ctx.beginPath();ctx.ellipse(x,y+1,17,3,0,0,Math.PI*2);ctx.fill();}
    if(im?.naturalWidth){
     ctx.save();ctx.translate(x,cart?y-11:y);
@@ -430,12 +437,14 @@ export function createGymScene(canvas){
     for(let i=1;i<=3;i++){const a=frac(time*8+i*.31),dx=x-r.face*(10+a*16);ctx.fillRect(dx,y-a*4,2+a,1);}
    }
    ctx.globalAlpha=1;
-   if(own||cluster===1||p.id===target?.id)labels.push({name:p.name,x,y:Math.max(22-originY,y-size*(swimming?.44:r.duck?.64:1)-8),own,bubble:bubbles.get(p.id)?.text});
+   const name=own||!playerView&&(!crowded||p.id===target?.id)?p.name:null;
+   const bubble=bubbles.get(p.id)?.text;
+   if(name||bubble)labels.push({name,x,y:Math.max(22-originY,y-size*(swimming?.44:r.duck?.64:1)-8),own,bubble});
   }
   for(let i=impacts.length-1;i>=0;i--){
    const mark=impacts[i],age=time-mark.t;
    if(age>.37||age<0||mark.stage!==stage){impacts.splice(i,1);continue;}
-   ctx.globalAlpha=(1-age/.37)*.65;
+   ctx.globalAlpha=(1-age/.37)*.65*mark.opacity;
    ctx.fillStyle=stage===1?'#b6dfd9':'#e3b07f';
    for(let n=0;n<7;n++){
     const velocity=25+(n%3)*16,d=n%2?1:-1;
@@ -444,9 +453,12 @@ export function createGymScene(canvas){
    ctx.globalAlpha=1;
   }
   const occupied=[];
-  ctx.font='750 13px system-ui';
   for(const {name,x,y,own,bubble} of labels.reverse()){
-   const span=Math.min(158,Math.max(ctx.measureText(name).width+19,bubble?108:0));
+   ctx.font='750 13px system-ui';
+   const nameWidth=name?ctx.measureText(name).width+19:0;
+   ctx.font='600 11px system-ui';
+   const bubbleWidth=bubble?ctx.measureText(bubble).width+13:0;
+   const span=Math.min(158,Math.max(nameWidth,bubbleWidth));
    const mid=clamp(x,span/2+2,width-span/2-2);
    const raised=[0,19,38,57].find(offset=>!occupied.some(b=>Math.abs(mid-b.mid)<(span+b.span)/2&&Math.abs(y-offset-b.y)<(b.bubble||bubble?36:17)));
    if(raised===undefined)continue;
