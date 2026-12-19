@@ -28,6 +28,9 @@ export function makeGymSegmentArt(ctx,atlas){
  function texture(g,x,y,w,h,rock=false){
   if(atlas.naturalWidth)g.drawImage(atlas,atlas.width*.52,atlas.height*(rock?.025:.52),atlas.width*.43,atlas.height*.42,x,y,w,h);
  }
+ function steel(g,x,y,w,h){
+  if(atlas.naturalWidth)g.drawImage(atlas,atlas.width*.04,atlas.height*.54,atlas.width*.42,atlas.height*.4,x,y,w,h);
+ }
  function item(name){
   if(cache.has(name))return cache.get(name);
   let image;
@@ -57,15 +60,25 @@ export function makeGymSegmentArt(ctx,atlas){
     return [cx+Math.cos(a)*r,cy+Math.sin(a)*r];
    });
    shape(g,outer,turbine?'#274b52':'#623e2d');
-   g.save();g.clip();texture(g,0,0,228,228);g.restore();
-   disk(g,cx,cy,97,turbine?'#30575c':'#8d5d3d');
-   disk(g,cx,cy,81,turbine?'#0b2530':'#261e20');
+   g.save();g.clip();steel(g,0,0,228,228);
+   rect(g,0,0,228,228,turbine?'#1a4d58a8':'#7b4a2f7c');
+   const rim=g.createRadialGradient(cx,cy,74,cx,cy,114);
+   rim.addColorStop(0,'#09090b');rim.addColorStop(.24,'#221a1ae0');rim.addColorStop(.61,'#e7a36c25');rim.addColorStop(1,'#261815ba');
+   rect(g,0,0,228,228,rim);g.restore();
+   g.beginPath();g.arc(cx,cy,95,0,TAU);g.lineWidth=3;g.strokeStyle=turbine?'#53777b':'#653e28';g.stroke();
+   disk(g,cx,cy,81,turbine?'#0b2530d9':'#1d171ac4');
    g.save();g.translate(cx,cy);
    for(let i=0;i<6;i++){
     g.rotate(TAU/6);
-    shape(g,[[15,-15],[76,-26],[86,-9],[79,8],[17,19]],turbine?'#325564':'#956746');
-    stroke(g,[[21,-13],[76,-22],[82,-10]],2,turbine?'#6da6a7':'#d9a371');
-    disk(g,82,0,2.6,'#251d1c');
+    shape(g,[[13,-17],[74,-24],[88,-13],[88,8],[24,18]],turbine?'#325564':'#815434');
+    g.save();g.clip();steel(g,12,-25,82,46);rect(g,12,-25,82,46,turbine?'#0c3a569e':'#512f2581');
+    const relief=g.createLinearGradient(16,-23,19,20);
+    relief.addColorStop(0,'#ffd4a075');relief.addColorStop(.22,'#4d2d2025');relief.addColorStop(1,'#120c16c2');
+    rect(g,12,-25,82,46,relief);g.restore();
+    stroke(g,[[21,-14],[74,-21],[84,-13]],1.3,turbine?'#8ab6bf':'#e6af7c');
+    for(const x of [68,80]){
+     disk(g,x,0,3.2,'#251d1c');disk(g,x-.6,-.9,1.6,'#b99673');
+    }
    }
    g.restore();
    disk(g,cx,cy,30,turbine?'#17333f':'#402c26');
@@ -84,6 +97,31 @@ export function makeGymSegmentArt(ctx,atlas){
    g.restore();
    rect(g,2,5,100,5,'#b58554');rect(g,2,4,100,1,'#f8c67c');
    stroke(g,[[16,33],[89,33]],3,'#21171a');
+  });
+  if(name==='tunnel-wall')image=sprite(74,186,g=>{
+   const edge=[[7,0],[66,0],[71,20],[67,54],[70,89],[65,132],[68,186],[7,186],[5,155],[11,118],[6,92],[8,44]];
+   shape(g,edge,'#304749');
+   g.save();g.clip();texture(g,0,0,74,186);
+   const tint=g.createLinearGradient(3,0,70,0);
+   tint.addColorStop(0,'#071d25e3');tint.addColorStop(.18,'#16637688');tint.addColorStop(.66,'#173f4c98');tint.addColorStop(1,'#081c28ee');
+   rect(g,0,0,74,186,tint);g.restore();
+   for(let y=8;y<186;y+=32){
+    stroke(g,[[8,y],[66,y+3]],1.4,'#101c22a4');
+    stroke(g,[[13,y+2],[63,y+4]],1,'#90b2a24a');
+   }
+   stroke(g,[[7,0],[10,53],[8,87],[12,140],[8,185]],2.4,'#9cc3ba55');
+  });
+  if(name==='seabed')image=sprite(330,143,g=>{
+   const ridge=[[0,58],[35,54],[57,65],[77,36],[109,44],[133,25],[151,44],[175,48],[195,36],[219,66],[252,56],[280,37],[301,49],[329,58],[330,143],[0,143]];
+   shape(g,ridge,'#18343d');
+   g.save();g.clip();texture(g,0,26,330,116,true);
+   const shade=g.createLinearGradient(0,19,0,142);
+   shade.addColorStop(0,'#1d6c7885');shade.addColorStop(.55,'#0b4155b7');shade.addColorStop(1,'#080f1beb');
+   rect(g,0,21,330,122,shade);g.restore();
+   for(let i=0;i<7;i++){
+    const x=26+i*42,y=60+random(i)*24;
+    for(let n=0;n<4;n++)stroke(g,[[x,y],[x+n*4-9,y-11],[x+n*5-11,y-22-random(i+n)*14]],1.65,'#40766b9c');
+   }
   });
   cache.set(name,image);
   return image;
@@ -127,25 +165,35 @@ export function makeGymSegmentArt(ctx,atlas){
    openings.sort((a,b)=>a[0]-b[0]);
    const facing=i%2?-1:1;
    let previous=73;
+   function shaft(top,bottom,at=x){
+    if(bottom<=top)return;
+    const wall=item('tunnel-wall');
+    for(let y=top;y<bottom;y+=186){
+     const slice=Math.min(186,bottom-y);
+     ctx.drawImage(wall,0,0,wall.width,slice,at-34,y,68,slice);
+    }
+   }
    for(const [high,low] of openings){
-    rect(ctx,x-25,previous,50,Math.max(0,high-previous),'#183a43');
+    shaft(previous,high);
     for(const y of [high-12,low]){
-     rect(ctx,x-29,y,58,11,'#365760');
-     stroke(ctx,[[x-28,y+2],[x+28,y+2]],2,'#75a8a7');
-     rect(ctx,x+facing*18-2,y+2,4,7,'#93ecdb');
+     rect(ctx,x-36,y,72,11,'#213a3f');
+     stroke(ctx,[[x-35,y+2],[x+35,y+2]],2,'#869790');
+     for(let n=-27;n<28;n+=13)shape(ctx,[[x+n,y+3],[x+n+4,y+3],[x+n+1,y+8],[x+n-3,y+8]],'#987b43');
+     rect(ctx,x+facing*27-2,y+2,4,7,'#9ff9df');
     }
     previous=low;
    }
-   rect(ctx,x-25,previous,50,Math.max(0,floor-previous),'#183a43');
+   shaft(previous,floor);
    if(c.divider){
     const edge=c.y>260?c.y-91:c.y+91;
     const top=c.y>260?73:edge,bottom=c.y>260?edge:floor;
-    rect(ctx,c.x+260,top,55,Math.max(0,bottom-top),'#25464a');
+    shaft(top,bottom,c.x+287);
     stroke(ctx,[[c.x+259,edge],[c.x+315,edge]],3,'#547e78');
    }
    if(c.turbine)rotated('turbine',c.x+350,c.y>260?145:368,102,time*c.speed);
-   rect(ctx,c.bubble-28,c.y+35,56,8,'#294653');
-   rect(ctx,c.bubble-17,c.y+29,34,8,'#77c1bc');
+   rect(ctx,c.bubble-27,c.y+34,54,10,'#212e35');
+   stroke(ctx,[[c.bubble-28,c.y+34],[c.bubble+28,c.y+34]],2,'#849082');
+   disk(ctx,c.bubble,c.y+31,9,'#315761');disk(ctx,c.bubble,c.y+29,5,'#91e3d5');
    for(let b=0;b<8;b++){
     const age=(time*.67+b*.137)%1;
     const by=c.y+30-age*99,bx=c.bubble+Math.sin(b*1.2+time*2.3)*11*age;
@@ -193,9 +241,16 @@ export function makeGymSegmentArt(ctx,atlas){
    if(y<top+height)water(y,left,width,top+height-y,time,false);
   }
   if(s.kind==='swim'&&r?.sinking){
-   water(top,left,width,height,time,true);
+   const surface=57;
+   water(surface,left,width,Math.max(1,top+height-surface),time,true);
+   const seabed=item('seabed');
+   for(let x=Math.floor(left/325)*325;x<left+width+325;x+=325)ctx.drawImage(seabed,x,top+height-126,330,143);
+   for(let x=Math.floor(left/175)*175;x<left+width+175;x+=175){
+    const seed=Math.floor(x/175),shine=Math.sin(time*.27+seed)*12;
+    shape(ctx,[[x+shine,surface],[x+28+shine,surface],[x-80,392],[x-118,417]],'#7de9d20a');
+    for(let n=0;n<5;n++)disk(ctx,x+random(seed+n)*175,104+((time*(3+n)+random(seed+n*7)*370)%325),.6+random(n),'#b4e1d340');
+   }
    swimDetails(s,left,width,time,top+height);
-   rect(ctx,left,70,width,3,'#91d4d1ab');
   }
  }
  function foreground(s,left,width){
@@ -205,12 +260,12 @@ export function makeGymSegmentArt(ctx,atlas){
   if(s.kind==='bridge'){
    const start=s.begin+112,end=s.end-36;
    const span=Array.from({length:11},(_,i)=>{
-    const u=i/10;return [start+(end-start)*u,GYM_GROUND-27+Math.sin(u*Math.PI)*23];
+    const u=i/10;return [start+(end-start)*u,BASE-27+Math.sin(u*Math.PI)*23];
    });
    stroke(ctx,span,4,'#4b2c20');stroke(ctx,span,1.7,'#ba8d55');
    for(const [i,[x,y]] of span.entries()){
     if(x<left-20||x>left+width+20||i%2)continue;
-    stroke(ctx,[[x,y-3],[x,GYM_GROUND+Math.sin(i/10*Math.PI)*22]],3,'#825231');
+    stroke(ctx,[[x,y-3],[x,BASE+Math.sin(i/10*Math.PI)*22]],3,'#825231');
    }
   }
  }
