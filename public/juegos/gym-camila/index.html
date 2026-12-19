@@ -15,7 +15,7 @@
 </head>
 <body>
  <header class="top">
-  <a href="/juegos/?view=challenges" class="brand">THE <b>XPEDITION</b><small>APOCALYPSE II</small></a>
+  <a href="/juegos/?view=challenges" class="brand gym-brand" aria-label="The Xpedition World · Desafíos"><img src="/assets/branding/apocalypse/apocalypse-ii-logo-display.webp" alt="Apocalypse II" decoding="async" draggable="false"></a>
   <div class="episode"><h1>Gym Camila</h1><strong id="phase" role="status">Conectando…</strong></div>
   <div class="race-progress" id="progress" hidden>
    <div class="race-stops" aria-hidden="true"><span>Cañón</span><span>Inundación</span><span>Fundición</span></div>
@@ -49,6 +49,7 @@
    <img id="backdrop" alt="" aria-hidden="true" draggable="false">
    <canvas id="course" aria-label="Recorrido y personajes de la carrera"></canvas>
    <div id="race-label"><span></span><strong></strong><small></small></div>
+   <div id="oxygen" hidden><label for="air">Oxígeno</label><progress id="air" value="24" max="24"></progress></div>
    <div id="race-message" role="status"><strong></strong><span></span></div>
    <aside class="leaderboard" aria-label="Posición en carrera"><button id="ranking-toggle" type="button" aria-expanded="false" aria-controls="leaders"><span id="rank-icon" aria-hidden="true"></span><span id="rank-caption">Posiciones</span></button><ol id="leaders"></ol></aside>
    <div id="spectator" hidden><label for="follow">Cámara</label><select id="follow"></select></div>
@@ -85,7 +86,7 @@
  <dialog id="rules">
   <h2>Cómo jugar</h2>
   <p>En celular, juega en horizontal. Usa el joystick de World para correr e inclínalo hacia abajo y al lado para avanzar agachado. Toca el icono para saltar. Con teclado, usa las flechas o A/D para correr, Abajo o S para agacharte, y Espacio para saltar.</p>
-  <ol><li><b>El cañón</b> · Agáchate bajo las vigas y esquiva los barriles que ruedan.</li><li><b>La inundación</b> · Espera la luz verde de las compuertas y evita el vapor.</li><li><b>La fundición</b> · Aprovecha las cintas, frena ante las prensas y cruza cuando se levanten.</li></ol>
+  <ol><li><b>El cañón</b> · Huye de la roca, cruza el puente antes de que caigan los tablones y salta para agarrarte a una cuerda. Balancéate a izquierda y derecha. Pulsa saltar para soltarte.</li><li><b>La inundación</b> · Usa Arriba o el joystick hacia arriba para subir las escaleras. Bajo el agua, nada en cuatro direcciones, pasa por las aberturas y acércate a las burbujas para recuperar oxígeno.</li><li><b>La fundición</b> · Salta entre las plataformas de los engranajes. La vagoneta avanza sola. Salta los cortes del riel y agáchate bajo las vigas.</li></ol>
   <p>Las balizas ámbar guardan tu progreso. Si caes, vuelves a la última baliza y el cronómetro sigue corriendo. El resultado se publica cuando todos cruzan la meta.</p>
   <form method="dialog"><button>Entendido</button></form>
  </dialog>

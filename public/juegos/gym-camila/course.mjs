@@ -1,3 +1,5 @@
+import {addSegment,boulderAt,bridgeGone,floodAt,GYM_GROUND as BASE,OXYGEN,ropeEnd,segmentAt,swimCell,swimInput} from './segments.mjs';
+
 export const GYM_CAST=Object.freeze(['alice','andromeda','arisantana','bruno','daelly','vitany','guillermo','ivy','roger','sallua','carmine','nacho','luciano']);
 export const STEP=1/30;
 export const SPEED=232;
@@ -41,21 +43,28 @@ const stages=[
   'caldera','grua','escoria','expedicion','grua','caldera','escoria','expedicion'
  ]]
 ];
-const SPACING=420,BASE=337;
+const SPACING=420;
 const obstacleSize={crate:[39,43],barrel:[52,29],steam:[38,53],spikes:[61,22],log:[59,23],
  drum:[35,35],gantry:[108,145],gate:[52,138],press:[84,145]};
 export const TERRAIN_PROFILES=Object.freeze({
  ramp:[[0,0],[.19,0],[.68,-42],[.8,-42],[1,0]],
  terrace:[[0,0],[.15,0],[.22,-17],[.39,-17],[.47,-34],[.64,-34],[.75,-17],[.89,-17],[1,0]],
  arch:[[0,0],[.11,-12],[.24,-24],[.41,-31],[.59,-31],[.76,-24],[.89,-12],[1,0]],
- cradle:[[0,0],[.12,-12],[.25,8],[.42,22],[.58,22],[.75,8],[.88,-12],[1,0]]
+ cradle:[[0,0],[.12,-12],[.25,8],[.42,22],[.58,22],[.75,8],[.88,-12],[1,0]],
+ 'rail-grade':[[0,0],[.16,0],[.39,-18],[.74,-18],[.94,0],[1,0]]
 });
 const timedBarrier=kind=>kind==='gate'||kind==='press';
 const isBarrier=kind=>kind==='gantry'||timedBarrier(kind);
 const STANDING_HEIGHT=55,DUCK_HEIGHT=26;
+const specialSections=[
+ {3:'chase',8:'bridge',12:'ropes'},
+ {4:'escape',11:'swim'},
+ {5:'gears',12:'cart'}
+];
 
 function buildStage([id,title,description,accent,sequence],stage){
- const terrain=[],hazards=[],checkpoints=[],hazardsByPlatform=new Map();
+ const terrain=[],hazards=[],checkpoints=[],segments=[],hazardsByPlatform=new Map();
+ const originalTerrain=[],originalCheckpoints=[],inserts=[];
  const put=(x,w,y,kind,amplitude=0,belt=0,profile=null)=>{
   const platform={id:terrain.length,x,w,y,kind,amplitude,belt,profile};
   terrain.push(platform);
@@ -69,7 +78,9 @@ function buildStage([id,title,description,accent,sequence],stage){
   if(group)group.push(obstacle);else hazardsByPlatform.set(platform.id,[obstacle]);
  }
  put(0,385,BASE,stage===0?'rock':stage===1?'concrete':'steel');
- let x=476;
+ originalTerrain.push(0);
+ const mark=(platform,x,y=platform?.y)=>checkpoints.push({x,y,platform:platform?.id??null});
+ let x=476,extension=0;
  for(const [sector,name] of sequence.entries()){
   let y=BASE;
   for(const [i,[width,gap,dy,kind,hazard,lift,belt]] of sections[name].entries()){
@@ -80,6 +91,7 @@ function buildStage([id,title,description,accent,sequence],stage){
    const roomForShape=!lift&&!belt&&!isBarrier(hazard)&&hazard!=='drum';
    const profile=roomForShape&&(i+sector)%3!==1?profiles[(i+sector*2)%profiles.length]:null;
    const platform=put(x,w,y,kind,lift?21:0,belt,profile);
+   originalTerrain.push(platform.id);
    const phase=sector*.78+i;
    if(hazard){
     const pressPair=hazard==='press'&&w>=480&&(i+sector)%3===1;
@@ -99,21 +111,40 @@ function buildStage([id,title,description,accent,sequence],stage){
    x+=w+gap;
   }
   const deck=put(x,270,BASE,stage===1?'concrete':'steel');
-  checkpoints.push({x:deck.x+86,y:deck.y,platform:deck.id});
+  originalTerrain.push(deck.id);
+  originalCheckpoints.push(checkpoints.length);
+  mark(deck,deck.x+86);
   x+=deck.w+88;
+  const special=specialSections[stage][sector];
+  if(special){
+   const added=addSegment(special,x,put,addHazard,mark);
+   segments.push(added.segment);
+   const addedLength=added.next-x;
+   inserts.push({legacyStart:x-extension,addedLength});
+   extension+=addedLength;
+   x=added.next;
+  }
  }
  const end=put(x,490,BASE,stage===0?'rock':'concrete');
+ originalTerrain.push(end.id);
  const bins=Array.from({length:Math.ceil((end.x+end.w)/SPACING)+1},()=>[]);
- for(const p of terrain)for(let j=Math.floor((p.x-16)/SPACING);j<=Math.floor((p.x+p.w+16)/SPACING);j++)bins[Math.max(0,j)].push(p);
- const checkpointByPlatform=new Map(checkpoints.map((point,index)=>[point.platform,index]));
- return {id,title,description,accent,terrain,hazards,hazardsByPlatform,bins,checkpoints,checkpointByPlatform,finish:end.x+290,length:end.x+end.w};
+ for(const p of terrain){
+  const travel=p.motion?.radius||0;
+  for(let j=Math.floor((p.x-16-travel)/SPACING);j<=Math.floor((p.x+p.w+16+travel)/SPACING);j++)bins[Math.max(0,j)].push(p);
+ }
+ const checkpointByPlatform=new Map(checkpoints.flatMap((point,index)=>point.platform===null?[]:[[point.platform,index]]));
+ return {id,title,description,accent,terrain,hazards,hazardsByPlatform,bins,checkpoints,checkpointByPlatform,segments,
+  originalTerrain,originalCheckpoints,inserts,finish:end.x+290,length:end.x+end.w};
 }
 
 export const STAGES=stages.map(buildStage);
 export const TOTAL_DISTANCE=STAGES.reduce((n,s)=>n+s.finish-96,0);
 export const START_DELAY=5;
+export const COURSE_LAYOUT=2;
 const offsets=STAGES.map((_,i)=>STAGES.slice(0,i).reduce((n,s)=>n+s.finish-96,0));
-export const atHeight=(p,time)=>p.amplitude?p.y+Math.sin(time*1.8+p.id*.87)*p.amplitude:p.y;
+export const platformX=(p,time)=>p.motion?p.x+Math.cos(time*p.motion.speed+p.motion.phase)*p.motion.radius:p.x;
+export const atHeight=(p,time)=>p.motion?.type==='gear'?p.y+Math.sin(time*p.motion.speed+p.motion.phase)*p.motion.radius:
+ p.amplitude?p.y+Math.sin(time*1.8+p.id*.87)*p.amplitude:p.y;
 export function surfaceHeight(p,time,x){
  const base=atHeight(p,time);
  if(!p.profile)return base;
@@ -144,32 +175,141 @@ export function hazardPosition(h,time){
 }
 export const timeLabel=sec=>[Math.floor(sec/60),Math.floor(sec)%60].map(n=>String(n).padStart(2,'0')).join(':');
 export const totalProgress=p=>p.finishedAt!==null?1:clamp((offsets[p.stage]+p.x-96)/TOTAL_DISTANCE,0,1);
-export const spawn=()=>({stage:0,x:96,y:BASE,vx:0,vy:0,ground:0,face:1,checkpoint:-1,falls:0,recovery:0,coyote:0,buffer:0,duck:false,finishedAt:null,splits:[]});
+const resetSegment=()=>({section:null,entered:0,grip:-1,lean:0,released:-1,releaseUntil:0,climbing:false,escaped:false,oxygen:OXYGEN,sinking:false});
+const segmentFields=Object.keys(resetSegment());
+export function segmentFrame(r){
+ return r.section?segmentFields.map(key=>r[key]):null;
+}
+export function readSegmentFrame(frame){
+ const state=resetSegment();
+ if(frame)segmentFields.forEach((key,i)=>{if(frame[i]!=null)state[key]=frame[i];});
+ return state;
+}
+export const spawn=()=>({stage:0,x:96,y:BASE,vx:0,vy:0,ground:0,face:1,checkpoint:-1,falls:0,recovery:0,coyote:0,buffer:0,duck:false,finishedAt:null,splits:[],...resetSegment()});
+export function upgradeRunnerLayout(r){
+ const level=STAGES[r.stage];
+ const shift=level.inserts.reduce((total,segment)=>total+(r.x>=segment.legacyStart?segment.addedLength:0),0);
+ return {...r,...resetSegment(),x:r.x+shift,
+  ground:r.ground===null?null:level.originalTerrain[r.ground]??null,
+  checkpoint:level.originalCheckpoints[r.checkpoint]??-1};
+}
 const supports=(level,x)=>level.bins[Math.floor(x/SPACING)]||[];
 const noObstacles=Object.freeze([]);
 const obstaclesOn=(level,platform)=>level.hazardsByPlatform.get(platform.id)||noObstacles;
-const touches=(x,p)=>x>=p.x-RADIUS&&x<=p.x+p.w+RADIUS;
+const touches=(x,p,time)=>{const left=platformX(p,time);return x>=left-RADIUS&&x<=left+p.w+RADIUS;};
 const approach=(from,to,amount)=>from+clamp(to-from,-amount,amount);
+
+function tunnel(p,s,input,time,dt,level){
+ if(p.x<s.waterStart&&!p.sinking)return false;
+ if(!p.sinking){
+  p.y=278;p.ground=null;p.sinking=true;p.vy=0;p.oxygen=OXYGEN;
+ }
+ const dir=input.dir||0,vertical=input.vertical||0;
+ const cellIndex=clamp(Math.floor((p.x-s.waterStart)/s.cellSize),0,s.cells-1);
+ const cell=swimCell(s,cellIndex,time);
+ const current=Math.sin(time*.8+cellIndex)*13;
+ p.vx=approach(p.vx,dir*118+current,310*dt);
+ p.vy=approach(p.vy,vertical*105+(cellIndex%2?10:-10),340*dt);
+ if(dir)p.face=dir;
+ const nextX=clamp(p.x+p.vx*dt,s.waterStart,s.waterEnd+42);
+ p.y=clamp(p.y+p.vy*dt,94,417);
+ let blocked=false;
+ for(let i=Math.max(0,cellIndex-1);i<=Math.min(cellIndex+1,s.cells-1);i++){
+  const lane=swimCell(s,i,time);
+  const wall=lane.x+172;
+  const inGate=Math.abs(p.y-lane.opening)<=46||lane.alternate!==null&&Math.abs(p.y-lane.alternate)<=43;
+  if(Math.abs(nextX-wall)<29&&!inGate)blocked=true;
+  const dividerY=lane.y>260?lane.y-91:lane.y+91;
+  if(lane.divider&&nextX>lane.x+260&&nextX<lane.x+315&&(lane.y>260?p.y<dividerY:p.y>dividerY))blocked=true;
+  const turbineY=lane.y>260?145:368;
+  if(lane.turbine&&Math.hypot(nextX-lane.x-350,p.y-turbineY)<51){respawn(p,level);return true;}
+  if(Math.abs(nextX-lane.bubble)<48&&Math.abs(p.y-lane.y)<66)p.oxygen=OXYGEN;
+ }
+ if(!blocked)p.x=nextX;else p.vx=0;
+ p.oxygen=Math.max(0,p.oxygen-dt);
+ if(!p.oxygen){respawn(p,level);return true;}
+ const cp=level.checkpoints.findLastIndex(c=>c.platform===null&&c.x<=p.x&&c.x>=s.waterStart);
+ if(cp>p.checkpoint)p.checkpoint=cp;
+ if(p.x>=s.waterEnd){
+  p.x=s.waterEnd+40;p.y=BASE;p.ground=s.exit;p.vy=0;
+  Object.assign(p,resetSegment());
+ }
+ return true;
+}
+
+function ropeMotion(p,s,input,time,dt){
+ if(p.grip>=0){
+  const rope=s.ropes[p.grip];
+  p.lean=approach(p.lean,(input.dir||0)*.32,dt*1.35);
+  const hand=ropeEnd(rope,time,p.lean);
+  p.vx=(hand.x-p.x)/dt;p.x=hand.x;p.y=hand.y+32;p.vy=0;
+  if(input.dir)p.face=input.dir;
+  if(!input.jump)return true;
+  p.released=p.grip;p.releaseUntil=time+.39;p.grip=-1;
+  p.vx=(input.dir||p.face)*255;p.vy=-375;p.ground=null;
+  p.coyote=p.buffer=0;
+  return true;
+ }
+ if(p.ground!==null)return false;
+ for(const rope of s.ropes){
+  if(rope.index===p.released&&time<p.releaseUntil)continue;
+  const hand=ropeEnd(rope,time);
+  if(Math.abs(p.x-hand.x)>39||Math.abs(p.y-hand.y-32)>57)continue;
+  p.grip=rope.index;p.lean=0;p.x=hand.x;p.y=hand.y+32;p.vx=p.vy=0;
+  return true;
+ }
+ return false;
+}
+
+function climb(p,s,input,dt){
+ const ladder=s.ladders.find(l=>Math.abs(p.x-l.x)<23&&p.y>=l.top-4&&p.y<=l.bottom+7);
+ if(!ladder||input.jump||!p.climbing&&input.vertical!==-1){
+  p.climbing=false;
+  return false;
+ }
+ p.x=ladder.x;p.vx=p.vy=0;p.ground=null;p.climbing=true;
+ p.y=clamp(p.y+(input.vertical||0)*103*dt,ladder.top,ladder.bottom);
+ if(p.y===ladder.top){
+  p.climbing=false;
+  const index=s.ladders.indexOf(ladder);
+  p.ground=s.ladderDecks[index];
+  if(index===s.ladders.length-1)p.escaped=true;
+ }
+ return true;
+}
 
 export function stepRunner(p,input,time,dt=STEP){
  if(p.finishedAt!==null||time<0)return;
  const level=STAGES[p.stage];
  if(p.recovery>0){p.recovery=Math.max(0,p.recovery-dt);return;}
+ const section=segmentAt(level,p.x);
+ if((section?.kind??null)!==(p.section??null))Object.assign(p,resetSegment(),{section:section?.kind??null,entered:time});
+ if(section?.kind==='chase'&&p.x<boulderAt(section,time,p.entered)+66){respawn(p,level);return;}
+ if(section?.kind==='swim'&&tunnel(p,section,input,time,dt,level))return;
+ if(section?.kind==='ropes'&&ropeMotion(p,section,input,time,dt))return;
+ if(section?.kind==='escape'){
+  if(!p.escaped&&p.y-21>floodAt(time,p.entered)){respawn(p,level);return;}
+  if(climb(p,section,input,dt))return;
+ }
+ const cart=section?.kind==='cart'&&p.x>=section.begin;
  const platform=p.ground===null?null:level.terrain[p.ground];
- const grounded=!!platform&&touches(p.x,platform);
+ if(platform?.motion)p.x+=platformX(platform,time)-platformX(platform,time-dt);
+ const grounded=!!platform&&!bridgeGone(platform,time)&&touches(p.x,platform,time);
  if(grounded)p.y=surfaceHeight(platform,time,p.x);
  const overhead=grounded&&obstaclesOn(level,platform).find(h=>h.kind==='gantry');
  const underGantry=overhead?.kind==='gantry'&&Math.abs(p.x-overhead.x)<overhead.w/2+8-.1;
  p.duck=grounded&&(input.duck===true||!!p.duck&&underGantry);
  p.coyote=grounded?.105:Math.max(0,p.coyote-dt);
  p.buffer=p.duck?0:input.jump?.13:Math.max(0,p.buffer-dt);
- const direction=input.dir||0;
+ const direction=cart?1:input.dir||0;
  let carry=0;
  if(grounded&&platform.belt){
   const [begin,end]=beltBounds(platform);
   if(p.x>=begin&&p.x<=end)carry=platform.belt*62;
  }
- p.vx=approach(p.vx,direction*(p.duck?127:SPEED)+carry,(direction?1250:1550)*dt);
+ const downhill=cart&&platform?.rail&&surfaceHeight(platform,time,p.x+3)>surfaceHeight(platform,time,p.x);
+ const speed=cart?(downhill?269:218):p.duck?127:SPEED;
+ p.vx=approach(p.vx,direction*speed+carry,(direction?1250:1550)*dt);
  if(direction)p.face=direction;
  if(p.coyote>0&&p.buffer>0){
   p.vy=-JUMP;p.ground=null;p.coyote=0;p.buffer=0;
@@ -177,14 +317,14 @@ export function stepRunner(p,input,time,dt=STEP){
  const previousX=p.x;
  p.x=clamp(p.x+p.vx*dt,24,level.length-15);
  const y0=p.y;
- if(p.ground!==null&&touches(p.x,platform)){
+ if(p.ground!==null&&touches(p.x,platform,time)){
   p.y=surfaceHeight(platform,time,p.x);p.vy=0;
  }else{
   p.ground=null;
   p.vy+=GRAVITY*dt;
   p.y+=p.vy*dt;
   if(p.vy>=0)for(const next of supports(level,p.x)){
-   if(!touches(p.x,next))continue;
+   if(bridgeGone(next,time)||!touches(p.x,next,time))continue;
    const y=surfaceHeight(next,time,p.x);
    if(y0<=Math.max(y,surfaceHeight(next,time-dt,previousX))+2&&p.y>=y){
     p.y=y;p.vy=0;p.ground=next.id;break;
@@ -201,6 +341,7 @@ export function stepRunner(p,input,time,dt=STEP){
    if(previousX<=left||previousX>=right){
     p.x=previousX<=left?left:right;p.vx=0;
     if(p.ground!==null)p.y=surfaceHeight(level.terrain[p.ground],time,p.x);
+    if(cart){respawn(p,level);return;}
    }else if(h.kind==='press'){
     respawn(p,level);return;
    }
@@ -219,25 +360,46 @@ export function stepRunner(p,input,time,dt=STEP){
   p.stage++;
   p.x=96;p.y=BASE;p.vx=0;p.vy=0;p.ground=0;p.checkpoint=-1;p.recovery=.55;
   p.coyote=0;p.buffer=0;p.duck=false;
+  Object.assign(p,resetSegment());
  }
 }
 
 function respawn(p,level){
  const cp=level.checkpoints[p.checkpoint];
- p.x=cp?.x??96;p.y=cp?.y??BASE;p.ground=cp?.platform??0;
+ p.x=cp?.x??96;p.y=cp?.y??BASE;p.ground=cp?cp.platform:0;
  p.vx=0;p.vy=0;p.coyote=0;p.buffer=0;p.duck=false;
  p.falls++;p.recovery=1.3;
+ Object.assign(p,resetSegment());
 }
 
 export function botInput(p,time,index){
- if(p.finishedAt!==null||p.ground===null)return {dir:1,jump:false};
- const level=STAGES[p.stage],platform=level.terrain[p.ground];
+ if(p.finishedAt!==null)return {dir:0,jump:false};
+ const level=STAGES[p.stage],section=segmentAt(level,p.x);
+ const platform=p.ground===null?null:level.terrain[p.ground];
+ if(section?.kind==='swim'&&p.x>=section.waterStart)return swimInput(p,section,time);
+ if(section?.kind==='ropes'){
+  if(p.grip>=0){
+   const rope=section.ropes[p.grip];
+   return {dir:1,jump:p.x>=rope.x+15+(index%4)*6};
+  }
+  return {dir:1,jump:platform?.id===section.entry&&platform.x+platform.w-p.x<20};
+ }
+ if(section?.kind==='escape'&&!p.escaped){
+  const ladder=section.ladders.find(l=>p.y>l.top+1&&p.y<=l.bottom+8);
+  if(ladder&&Math.abs(p.x-ladder.x)<20)return {dir:0,vertical:-1};
+  if(ladder&&p.x>ladder.x+20&&p.x<ladder.x+34)return {dir:-1,vertical:-1};
+ }
+ if(section?.kind==='gears'){
+  if(!platform)return {dir:1};
+  return gearInput(p,time,level,section,platform);
+ }
+ if(!platform)return {dir:1,jump:false};
  let h=null,center=Infinity;
  for(const candidate of obstaclesOn(level,platform)){
   const x=candidate.kind==='drum'?hazardPosition(candidate,time).x:candidate.x;
   if(x+candidate.w/2+12>=p.x&&x<center){h=candidate;center=x;}
  }
- const gap=platform.x+platform.w-p.x;
+ const gap=platformX(platform,time)+platform.w-p.x;
  if(h?.kind==='gantry'&&Math.abs(h.x-p.x)<h.w/2+27)return {dir:1,jump:false,duck:true};
  if(h&&timedBarrier(h.kind)&&h.x>=p.x-h.w/2-8&&h.x-p.x<h.w/2+45){
   const safe=hazardPosition(h,time).clearance>=STANDING_HEIGHT;
@@ -261,6 +423,27 @@ export function botInput(p,time,index){
  }
  const relaxing=platform.w===270&&p.x-platform.x>107&&p.x-platform.x<184;
  return {dir:relaxing&&time%(2+index*.08)<index*.09?0:1,jump:gap<5};
+}
+
+function gearInput(p,time,level,s,platform){
+ const target=platform.motion?.type==='gear'?Math.round((platform.x+48-s.gears[0].x)/221)+1:0;
+ const gap=platformX(platform,time)+platform.w-p.x;
+ if(gap>29)return {dir:1};
+ const wait={dir:0};
+ for(const dir of [1,0]){
+  const trial={...p,splits:[]};
+  for(let f=0;f<42;f++){
+   stepRunner(trial,{dir,jump:f===0},time+f*STEP);
+   if(trial.falls!==p.falls)break;
+   if(trial.ground!==null&&f>2){
+    const deck=level.terrain[trial.ground];
+    const reached=deck.id===s.exit?s.gears.length:deck.motion?.type==='gear'?Math.round((deck.x+48-s.gears[0].x)/221):-1;
+    if(reached>=target)return {dir,jump:true};
+    break;
+   }
+  }
+ }
+ return wait;
 }
 
 export function standings(players){

@@ -3,7 +3,8 @@ import {worldIcon} from '../world-icons.mjs';
 import {LoopingMusic} from '../world-music.mjs';
 import {mountMariaVoice} from '../world-maria-voice-ui.mjs';
 import {bindWorldTouch} from '../world-touch.mjs';
-import {STAGES,STEP,standings,stepRunner,timeLabel,totalProgress} from './course.mjs';
+import {STAGES,STEP,readSegmentFrame,spawn,standings,stepRunner,timeLabel,totalProgress} from './course.mjs';
+import {OXYGEN,SECTION_DETAILS} from './segments.mjs';
 import {createGymScene} from './scene.mjs';
 
 const $=id=>document.getElementById(id);
@@ -16,6 +17,10 @@ const focusField=target=>target?.closest?.('input,textarea,select,[contenteditab
 const artUsable=()=>typeof requestAnimationFrame==='function';
 const PAINT_INTERVAL=1000/60;
 const mobilePortrait=matchMedia('(max-width: 600px) and (orientation: portrait) and (any-pointer: coarse)');
+const stageOffsets=$('progress').querySelectorAll('.race-track b');
+for(let index=0;index<STAGES.length-1;index++){
+ stageOffsets[index].style.left=(100*totalProgress({...spawn(),stage:index,x:STAGES[index].finish}))+'%';
+}
 const fullRoot=document.documentElement;
 const fullControl=$('full-view');
 const fullElement=()=>document.fullscreenElement||document.webkitFullscreenElement;
@@ -68,6 +73,11 @@ for(const name of ['contextmenu','selectstart','dragstart'])document.addEventLis
  const target=event.target;
  if(game?.phase==='playing'&&target.closest?.('#race,.top,footer')&&!target.closest('input,textarea,select,[contenteditable]'))event.preventDefault();
 });
+function stopArenaZoom(event){
+ if(game?.phase==='playing'&&event.target.closest?.('#course,#touch-controls,.top,footer')&&
+   (event.type.startsWith('gesture')||event.touches?.length>1||event.ctrlKey))event.preventDefault();
+}
+for(const type of ['gesturestart','gesturechange','touchstart','touchmove','wheel'])document.addEventListener(type,stopArenaZoom,{passive:false});
 $('rules-button').onclick=()=>{$('rules').showModal();release();};
 document.addEventListener('pointerdown',()=>{if(!muted&&music.blocked)music.retry();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)release();else renderState();syncSound();});
@@ -196,27 +206,30 @@ $('cancel').onclose=()=>{if($('cancel').returnValue==='cancel')action('cancel');
 
 function canControl(){return !mobilePortrait.matches&&connected&&game?.phase==='playing'&&game.players.some(p=>!p.bot&&p.id===game.self)&&latest?.mapped.get(game.self)?.finishedAt==null;}
 const direction=()=>(Number(keys.has('right'))-Number(keys.has('left')))||touchX;
-const crouching=()=>keys.has('duck')||touchY>0;
+const vertical=()=>(Number(keys.has('duck'))-Number(keys.has('up')))||touchY;
+const inputFrame=(jump=false)=>({dir:direction(),vertical:vertical(),duck:vertical()>0,jump});
 function sendMotion(jump=false){
  if(!canControl()||game.paused)return;
- const msg={dir:direction(),duck:crouching(),jump,seq:++seq};
+ const msg={...inputFrame(jump),seq:++seq};
  if(wire('motion',msg)){motionLog.push({...msg,at:performance.now()});if(motionLog.length>70)motionLog.shift();}
  if(jump)jumpQueued=true;
 }
 function release(){
  if(!keys.size&&!touchX&&!touchY&&!jumpQueued)return;
  keys.clear();touchX=touchY=0;resetTouch();jumpQueued=false;
- if(game?.phase==='playing'&&!game.paused)wire('motion',{dir:0,duck:false,jump:false,seq:++seq});
+ if(game?.phase==='playing'&&!game.paused)wire('motion',{dir:0,vertical:0,duck:false,jump:false,seq:++seq});
 }
 window.addEventListener('blur',release);
-const commands={ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',ArrowUp:'jump',Space:'jump',ArrowDown:'duck',KeyS:'duck'};
+const commands={ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',ArrowUp:'up',KeyW:'up',Space:'jump',ArrowDown:'duck',KeyS:'duck'};
 window.addEventListener('keydown',event=>{
  if(event.key.toLowerCase()==='t'&&!event.repeat&&!focusField(event.target)&&!document.querySelector('dialog[open]')){event.preventDefault();chat(true);return;}
  const name=commands[event.code];
  if(!name||!canControl()||focusField(event.target)||document.querySelector('dialog[open]')||event.ctrlKey||event.altKey||event.metaKey)return;
  event.preventDefault();
  if(event.repeat||keys.has(name))return;
- keys.add(name);sendMotion(name==='jump');
+ keys.add(name);
+ const verticalSection=predicted?.section==='escape'||predicted?.section==='swim';
+ sendMotion(name==='jump'||event.code==='ArrowUp'&&!verticalSection);
 });
 window.addEventListener('keyup',event=>{const name=commands[event.code];if(name&&keys.delete(name))sendMotion();});
 setInterval(()=>{if(canControl()&&(keys.size||touchX||touchY))sendMotion();},230);
@@ -229,8 +242,8 @@ function predictStep(r,input,time){
 function acceptFrame(packet){
  if(packet.id!==game?.id||latest&&packet.time<latest.time)return;
  const t=performance.now();
- const mapped=new Map(packet.players.map(([id,stage,x,y,vx,vy,ground,face,checkpoint,falls,recovery,finishedAt,n,coyote,buffer,duck])=>
-  [id,{stage,x,y,vx,vy,ground,face,checkpoint,falls,recovery,finishedAt,n,coyote,buffer,duck,splits:[]}]));
+ const mapped=new Map(packet.players.map(([id,stage,x,y,vx,vy,ground,face,checkpoint,falls,recovery,finishedAt,n,coyote,buffer,duck,section])=>
+  [id,{stage,x,y,vx,vy,ground,face,checkpoint,falls,recovery,finishedAt,n,coyote,buffer,duck,splits:[],...readSegmentFrame(section)}]));
  latest={time:packet.time,at:t,mapped};
  history.push(latest);if(history.length>8)history.shift();
  const mine=mapped.get(game.self);
@@ -250,7 +263,7 @@ function acceptFrame(packet){
    let replayJump=stillPending;
    while(predictedTime+STEP<=end){
     predictedTime+=STEP;
-    predictStep(predicted,{dir:direction(),duck:crouching(),jump:replayJump},predictedTime);
+    predictStep(predicted,inputFrame(replayJump),predictedTime);
     replayJump=false;
    }
    if(stillPending&&!replayJump)jumpQueued=false;
@@ -278,21 +291,28 @@ function ranked(t,fresh=false){
  return standings(rows);
 }
 function raceHUD(clock,order,target){
- const stage=target?.runner.stage??0,level=STAGES[stage];
+ const r=target?.runner,stage=r?.stage??0,level=STAGES[stage],section=SECTION_DETAILS[r?.section];
+ const sectionKey=stage+':'+r?.section;
  $('race-clock').querySelector('strong').textContent=timeLabel(Math.max(0,clock));
- if(lastSection!==stage){
-  lastSection=stage;
+ if(lastSection!==sectionKey){
+  lastSection=sectionKey;
   $('race').style.setProperty('--stage-tint',level.accent);
   const banner=$('race-label');
+  banner.classList.toggle('special-section',!!section);
   banner.querySelector('span').textContent=(stage+1)+' / '+STAGES.length;
-  banner.querySelector('strong').textContent=level.title;
-  banner.querySelector('small').textContent=level.description;
+  banner.querySelector('strong').textContent=section?.[0]??level.title;
+  banner.querySelector('small').textContent=section?.[1]??level.description;
   for(const [index,stop] of Array.from($('progress').querySelectorAll('.race-stops span')).entries()){
    stop.dataset.state=index===stage?'current':index<stage?'complete':'next';
   }
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
    banner.animate([{transform:'translateX(-10px)',opacity:.15},{transform:'translateX(0)',opacity:1}],{duration:240,easing:'ease-out'});
   }
+ }
+ $('oxygen').hidden=!r?.sinking;
+ if(r?.sinking){
+  $('air').max=OXYGEN;$('air').value=r.oxygen;
+  $('oxygen').classList.toggle('air-low',r.oxygen<6);
  }
  const progress=target?totalProgress(target.runner):0;
  const track=$('progress').querySelector('.race-track');track.style.setProperty('--progress',progress);
@@ -330,7 +350,7 @@ function draw(timestamp){
   const end=present+Math.min(.13,rtt*.5+.026);
   while(predictedTime+STEP<=end){
    predictedTime+=STEP;
-   predictStep(predicted,{dir:direction(),duck:crouching(),jump:jumpQueued},predictedTime);
+   predictStep(predicted,inputFrame(jumpQueued),predictedTime);
    jumpQueued=false;
   }
  }

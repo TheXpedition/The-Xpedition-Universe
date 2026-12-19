@@ -1,7 +1,9 @@
-import {atHeight,beltBounds,hazardPosition,STAGES,TERRAIN_PROFILES} from './course.mjs';
+import {atHeight,beltBounds,hazardPosition,platformX,STAGES,surfaceHeight,TERRAIN_PROFILES} from './course.mjs';
 import {worldAtlasUrl} from '../world-avatar-url.mjs';
 import {castHeightRatio,spriteMirror} from '../world-cast-proportions.mjs';
 import {GYM_ATLAS,runnerMotion} from './motion.mjs';
+import {bridgeGone,segmentAt} from './segments.mjs';
+import {makeGymSegmentArt} from './segment-art.mjs';
 
 const colors={
  rock:['#b86d43','#644030','#362729','#de935b'],
@@ -272,11 +274,12 @@ export function createGymScene(canvas){
  const ctx=canvas.getContext('2d'),backdrop=canvas.parentElement.querySelector('#backdrop');
  const art=STAGES.map(s=>htmlImage(new URL('./art/'+s.id+'.webp',import.meta.url).href));
  const atlas=htmlImage(new URL('./art/materials.webp',import.meta.url).href);
+ const segmentArt=makeGymSegmentArt(ctx,atlas);
  const props=Object.fromEntries(['truck','gate','truss','gantry'].map(name=>[name,htmlImage(new URL('./art/'+name+'.webp',import.meta.url).href)]));
  const sprites=new Map(),motion=new Map(),brushes=new Map(),impacts=[];
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  atlas.addEventListener('load',()=>brushes.clear(),{once:true});
- let width=0,height=0,stageY=0,scaleCSS=1,dpr=1,camera=0,lastStage=-1;
+ let width=0,height=0,stageY=0,scaleCSS=1,dpr=1,camera=0,lastStage=-1,vertical=0;
  const resize=()=>{const rect=canvas.getBoundingClientRect();
   if(!rect.width||!rect.height)return;
   scaleCSS=Math.min(rect.height/490,rect.width/340);
@@ -305,13 +308,30 @@ export function createGymScene(canvas){
    if(p.profile)shapedMaterial(ink,template,atlas);else material(ink,template,0,atlas);
    brushes.set(key,cached=layer);
   }
-  ctx.drawImage(cached,p.x-x-11,p.y-margin+offset);
+  const left=platformX(p,time)-x-11;
+  if(bridgeGone(p,time)){
+   const phase=((time+p.bridge*.38)%5.8+5.8)%5.8-4.67;
+   if(phase>.58)return;
+   ctx.save();ctx.translate(left+p.w/2,p.y+phase*phase*225);ctx.rotate(phase*2.6);
+   ctx.drawImage(cached,0,0,cached.width,Math.min(28,cached.height),-p.w/2,0,cached.width,28);ctx.restore();
+  }else if(p.motion?.type==='gear'||p.motion?.type==='slide'){
+   ctx.drawImage(cached,0,0,cached.width,Math.min(23,cached.height),left,p.y-margin+offset,cached.width,23);
+  }else ctx.drawImage(cached,left,p.y-margin+offset);
  }
  function prop(name,x,y,w,h){
   const im=props[name];if(im.naturalWidth)ctx.drawImage(im,x,y,w,h);
  }
  function terrainArt(p,time,stage){
-  if(p.profile)return;
+  if(p.rail){
+   const points=(offset)=>Array.from({length:12},(_,i)=>{
+    const x=p.x+(p.w/11)*i;
+    return [x,surfaceHeight(p,time,x)+offset];
+   });
+   for(let i=11;i<p.w-6;i+=18)box(ctx,p.x+i,surfaceHeight(p,time,p.x+i)-2,4,12,'#381f18');
+   line(ctx,'#372923',4,...points(0));
+   line(ctx,'#d39f68',1.3,...points(-2));
+  }
+  if(p.profile||p.motion||bridgeGone(p,time))return;
   const y=atHeight(p,time);
   if(stage===0&&p.kind==='container'&&p.id%5===2)prop('truck',p.x+1,y+3,p.w-2,p.w*.42);
   if(['steel','wood'].includes(p.kind))prop('truss',p.x-1,y+3,p.w+2,Math.min(46,p.w*.15));
@@ -322,35 +342,45 @@ export function createGymScene(canvas){
   if(!width)resize();
   if(!width)return;
   const stage=target?.runner.stage??0,level=STAGES[stage],lead=target?.runner.x??96;
+  const focused=target?.runner,section=segmentAt(level,lead);
   const view=Math.max(0,level.length-width),want=clamp(lead-width*.35,0,view);
   camera=lastStage!==stage||Math.abs(camera-want)>width*.86?want:camera+(want-camera)*Math.min(1,dt*8.5);
+  const lift=section?.kind==='escape'?clamp((337-(focused?.y??337))*.64,0,155):0;
+  vertical=lastStage!==stage?lift:vertical+(lift-vertical)*Math.min(1,dt*6);
   if(lastStage!==stage)backdrop.src=art[stage].src;
   lastStage=stage;
-  ctx.setTransform(dpr,0,0,dpr,0,stageY*dpr);
-  ctx.clearRect(0,-stageY,width,height);
+  const originY=stageY+vertical;
+  ctx.setTransform(dpr,0,0,dpr,0,originY*dpr);
+  ctx.clearRect(0,-originY,width,height);
   const bg=art[stage];
   const drawW=Math.max(width,(bg.naturalWidth/bg.naturalHeight||3)*height*1.02);
   backdrop.style.transform='translateX('+(-(drawW-width)*(view?camera/view:0)*scaleCSS).toFixed(1)+'px)';
-  const onScreen=p=>p.x+p.w>camera-40&&p.x<camera+width+40;
+  const onScreen=p=>platformX(p,time)+p.w>camera-45&&platformX(p,time)<camera+width+45;
   const set=new Set();
   for(let i=Math.max(0,Math.floor((camera-40)/420));i<=Math.floor((camera+width+40)/420);i++){
    for(const p of level.bins[i]||[])if(onScreen(p))set.add(p);
   }
+  const visibleSegments=level.segments.filter(s=>s.end>camera-230&&s.begin<camera+width+170);
+  ctx.save();ctx.translate(-camera,0);
+  for(const s of visibleSegments)segmentArt.draw(s,focused,players.filter(p=>p.runner.stage===stage),camera,width,time,-originY,height,prop);
+  ctx.restore();
   for(const p of set)deck(p,camera,time);
   ctx.save();ctx.translate(-camera,0);
   for(const p of set)terrainArt(p,time,stage);
+  for(const s of visibleSegments)segmentArt.foreground(s,camera,width);
   if(camera<280){
    prop('gantry',29,201,202,136);
    poly(ctx,'#fbbe75a8',[[93,332],[100,332],[100,338],[93,338]]);
   }
   for(const p of set)for(const h of level.hazardsByPlatform.get(p.id)||[])obstacle(ctx,h,time,atlas);
   for(const cp of level.checkpoints)if(cp.x>camera-100&&cp.x<camera+width+30){
+   if(cp.platform===null){signal(ctx,cp.x,cp.y,time,false);continue;}
    prop('gate',cp.x-31,cp.y-84,62,84);
    if(!props.gate.naturalWidth)signal(ctx,cp.x,cp.y,time,false);
   }
   if(level.finish<camera+width+12)signal(ctx,level.finish,level.terrain.at(-1).y,time,true);
   ctx.restore();
-  if(stage===1){
+  if(stage===1&&!focused?.sinking&&section?.kind!=='escape'){
    const fog=ctx.createLinearGradient(0,450,0,490);fog.addColorStop(0,'#4298a875');fog.addColorStop(1,'#112c37ed');box(ctx,0,451,width,height-451,fog);
    for(let i=0;i<Math.ceil(width/24);i++){
     const y=454+random(i+9)*29,x=i*24-frac(time*.7)*24;
@@ -365,13 +395,18 @@ export function createGymScene(canvas){
    const spread=cluster>1?(r.x<112?(p.slot-6)*9:(p.slot%5-2)*6):0;
    const x=r.x-camera+(own?0:spread),y=r.y,sprite=sprites.get(p.characterId),im=sprite?.im;
    const size=71*castHeightRatio(p.characterId),moving=Math.abs(r.vx)>22;
-   const pose=runnerMotion(r,time,motion.get(p.id));
+   const swimming=r.sinking,holding=r.section==='ropes'&&r.grip>=0,climbing=r.climbing,cart=r.section==='cart';
+   const sourcePose=swimming?{...r,ground:0,vx:r.face*155}:holding||climbing?{...r,ground:null,vy:-105}:r;
+   const pose=runnerMotion(sourcePose,time,motion.get(p.id));
    motion.set(p.id,pose);
    if(pose.landedNow&&!reduced&&impacts.length<12)impacts.push({x:r.x,y:r.y,t:time,stage});
    if(r.recovery>.95)ctx.globalAlpha=clamp(1-(r.recovery-.95)*1.35,.48,1);
    if(r.ground!==null){ctx.fillStyle='#1b1216a7';ctx.beginPath();ctx.ellipse(x,y+1,17,3,0,0,Math.PI*2);ctx.fill();}
    if(im?.naturalWidth){
-    ctx.save();ctx.translate(x,y);ctx.scale(spriteMirror(r.face),1);
+    ctx.save();ctx.translate(x,cart?y-11:y);
+    if(swimming){ctx.rotate(r.face*Math.PI*.44);ctx.translate(0,29);}
+    if(holding)ctx.rotate(r.lean*.46);
+    ctx.scale(spriteMirror(r.face),1);
     if(sprite.custom){
      const {width:cw,height:ch,columns,anchorX,anchorY,figure}=GYM_ATLAS,index=pose.index,scale=size/figure;
      ctx.drawImage(im,index%columns*cw,Math.floor(index/columns)*ch,cw,ch,-anchorX*scale,-anchorY*scale,cw*scale,ch*scale);
@@ -384,12 +419,18 @@ export function createGymScene(canvas){
    }else{
     ctx.fillStyle=own?'#ffcc8c':'#ebaa72';ctx.beginPath();ctx.arc(x,y-11,6,0,Math.PI*2);ctx.fill();
    }
+   if(cart)segmentArt.cart(x,y,r.duck);
+   if(swimming&&!reduced)for(let i=0;i<3;i++){
+    const phase=frac(time*.54+i*.33);
+    ctx.beginPath();ctx.arc(x-r.face*(8+30*phase),y-7-phase*15,1+phase*1.7,0,Math.PI*2);
+    ctx.strokeStyle='#9cf7e5a0';ctx.lineWidth=.9;ctx.stroke();
+   }
    if(moving&&!reduced&&r.ground!==null){
     ctx.fillStyle='#d7b09660';
     for(let i=1;i<=3;i++){const a=frac(time*8+i*.31),dx=x-r.face*(10+a*16);ctx.fillRect(dx,y-a*4,2+a,1);}
    }
    ctx.globalAlpha=1;
-   if(own||cluster===1||p.id===target?.id)labels.push({name:p.name,x,y:y-size*(r.duck?.64:1)-8,own,bubble:bubbles.get(p.id)?.text});
+   if(own||cluster===1||p.id===target?.id)labels.push({name:p.name,x,y:Math.max(22-originY,y-size*(swimming?.44:r.duck?.64:1)-8),own,bubble:bubbles.get(p.id)?.text});
   }
   for(let i=impacts.length-1;i>=0;i--){
    const mark=impacts[i],age=time-mark.t;

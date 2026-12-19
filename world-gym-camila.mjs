@@ -1,18 +1,23 @@
 import {randomUUID} from 'node:crypto';
 import {worldCharacter} from './public/juegos/world-characters.mjs';
-import {GYM_CAST,START_DELAY,STEP,botInput,spawn,standings,stepRunner,STAGES} from './public/juegos/gym-camila/course.mjs';
+import {COURSE_LAYOUT,GYM_CAST,START_DELAY,STEP,botInput,segmentFrame,spawn,standings,stepRunner,STAGES,upgradeRunnerLayout} from './public/juegos/gym-camila/course.mjs';
 
 const storeKey='gym-camila';
 const activePhases=new Set(['lobby','playing','finished']);
 const staffActions=new Set(['open','fillUsers','fillBots','removeBots','remove','start','cancel','pause','resume','announce']);
 const when=(condition,message)=>{if(!condition)throw Error(message);};
-const empty=()=>({id:null,phase:'closed',revision:0,time:0,paused:false,players:[],messages:[]});
+const empty=()=>({id:null,phase:'closed',revision:0,time:0,paused:false,players:[],messages:[],layout:COURSE_LAYOUT});
 const quiet={dir:0,jump:false};
 
 export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audience.forEach(c=>send(c,packet)),canDirect,canPlay,beforeStart,onOpen,onSpeech,now=Date.now,autoTick=true}){
  let game=empty(),queue=Promise.resolve(),lastTick=now(),carry=0,frames=0,durableAt=0,closing=false;
  const input=new Map(),initialization=db.one('SELECT state FROM world_environment WHERE id=?',storeKey).then(row=>{
-  if(row){game={...empty(),...JSON.parse(row.state)};durableAt=game.time;}
+  if(row){
+   const saved=JSON.parse(row.state);
+   game={...empty(),...saved,layout:COURSE_LAYOUT};
+   if(!saved.layout&&game.phase==='playing')game.players=game.players.map(p=>({...p,runner:upgradeRunnerLayout(p.runner)}));
+   durableAt=game.time;
+  }
   lastTick=now();
  });
  const subscribed=()=>[...peers.values()].filter(c=>c.gymSubscribed&&c.ws.readyState===1);
@@ -32,7 +37,7 @@ export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audi
  }
  function frame(){
   const rows=game.players.map(({runner:r,id})=>[id,r.stage,Math.round(r.x*10)/10,Math.round(r.y*10)/10,Math.round(r.vx),Math.round(r.vy),
-   r.ground,r.face,r.checkpoint,r.falls,Math.round(r.recovery*100)/100,r.finishedAt,input.get(id)?.seq??0,r.coyote,r.buffer,!!r.duck]);
+   r.ground,r.face,r.checkpoint,r.falls,Math.round(r.recovery*100)/100,r.finishedAt,input.get(id)?.seq??0,r.coyote,r.buffer,!!r.duck,segmentFrame(r)]);
   const packet={type:'gym-frame',id:game.id,time:game.time,paused:game.paused,players:rows};
   sendFrame(subscribed().filter(c=>(c.ws.bufferedAmount||0)<24000),packet);
  }
@@ -179,7 +184,7 @@ export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audi
   const previous=input.get(id),timestamp=now();
   if(m.seq<=(c.gymInputSeq??0)||m.seq<1)return;
   c.gymInputSeq=m.seq;
-  input.set(id,{dir:m.dir,jump:m.jump===true||!!previous?.jump,duck:m.duck===true,at:timestamp,seq:m.seq});
+  input.set(id,{dir:m.dir,vertical:[-1,1].includes(m.vertical)?m.vertical:0,jump:m.jump===true||!!previous?.jump,duck:m.duck===true,at:timestamp,seq:m.seq});
  }
  return {
   active:()=>game.phase==='playing',engaged,tick,

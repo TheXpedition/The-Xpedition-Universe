@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {createGymCamila} from '../world-gym-camila.mjs';
-import {GYM_CAST,STAGES,atHeight,beltBounds,botInput,hazardPosition,surfaceHeight,STEP,spawn,stepRunner} from '../public/juegos/gym-camila/course.mjs';
+import {GYM_CAST,STAGES,atHeight,beltBounds,botInput,hazardPosition,platformX,readSegmentFrame,segmentFrame,surfaceHeight,STEP,spawn,stepRunner,upgradeRunnerLayout} from '../public/juegos/gym-camila/course.mjs';
+import {boulderAt,bridgeGone,OXYGEN,ropeEnd,swimCell} from '../public/juegos/gym-camila/segments.mjs';
 import {WORLD_CHALLENGE_CARDS} from '../public/juegos/world-challenge-cards.mjs';
 import {GYM_ATLAS,GYM_MOTIONS,runnerMotion} from '../public/juegos/gym-camila/motion.mjs';
 import sharp from 'sharp';
@@ -59,25 +60,79 @@ test('13 participant sessions race from the same start to the same finish and pe
  const roster=f.views.get('staff').players;
  assert.equal(roster.length,13);assert(roster.every(p=>!p.bot));
  assert(f.frames.get('staff').players.every(p=>p[1]===0&&p[2]===96&&p[3]===337));
- const drivers=roster.map(p=>({peer:racers.find(c=>c.user.id===p.id),runner:spawn()}));
+ const drivers=roster.map(p=>({peer:racers.find(c=>c.user.id===p.id),runner:spawn(),sections:new Set(),swim:0,chase:0}));
  let raceTime=-5;
- for(let frame=1;frame<=30*725&&f.views.get('staff').phase==='playing';frame++){
+ for(let frame=1;frame<=30*1270&&f.views.get('staff').phase==='playing';frame++){
   raceTime+=STEP;
-  drivers.forEach(({peer,runner},i)=>{
+  drivers.forEach((driver,i)=>{
+   const {peer,runner,sections}=driver;
    const input=botInput(runner,raceTime,i);
    f.act(peer,'motion',{seq:frame,...input});
    stepRunner(runner,input,raceTime);
+   if(runner.section)sections.add(runner.section);
+   if(runner.sinking)driver.swim+=STEP;
+   if(runner.section==='chase')driver.chase+=STEP;
   });
   f.tick();
  }
  assert.equal(f.views.get('staff').phase,'finished');
  const results=f.gym.results();
  assert.equal(results.length,13);
- assert(results.every(r=>r.completed&&r.stages===3&&r.time>=9*60&&r.time<12*60));
+ assert(results.every(r=>r.completed&&r.stages===3&&r.time>=16*60&&r.time<21*60));
  assert.deepEqual(results.map(r=>r.time),results.map(r=>r.time).sort((a,b)=>a-b));
- assert.deepEqual(STAGES.map(s=>s.checkpoints.length),[16,16,16]);
+ for(const driver of drivers){
+  assert.deepEqual([...driver.sections],['chase','bridge','ropes','escape','swim','gears','cart']);
+  assert(driver.swim>4.5*60&&driver.swim<6*60);
+  assert(driver.chase>=45&&driver.chase<=65);
+ }
  await f.gym.close();
  assert(f.backup().players.every(p=>p.runner.splits.length===3));
+});
+
+test('shared ropes grab independently, release immediately and synchronize their movement state',()=>{
+ const level=STAGES[0],s=level.segments.find(s=>s.kind==='ropes');
+ const time=4,hand=ropeEnd(s.ropes[0],time);
+ const racers=Array.from({length:2},()=>({...spawn(),x:hand.x,y:hand.y+34,ground:null,checkpoint:level.checkpointByPlatform.get(s.entry)}));
+ for(const runner of racers){stepRunner(runner,{dir:1},time);assert.equal(runner.grip,0);}
+ stepRunner(racers[0],{dir:1,jump:true},time+STEP);
+ assert.equal(racers[0].grip,-1);
+ assert(racers[0].vx>0&&racers[0].vy<0);
+ assert.equal(racers[1].grip,0);
+ assert.equal(readSegmentFrame(segmentFrame(racers[0])).released,0);
+});
+
+test('checkpoints recover runners from the boulder and oxygen loss, and bubbles refill air',()=>{
+ const chase=STAGES[0].segments.find(s=>s.kind==='chase');
+ const danger=boulderAt(chase,59,0);
+ assert(boulderAt(chase,21,0)-boulderAt(chase,20,0)>boulderAt(chase,2,0)-boulderAt(chase,1,0));
+ const first={...spawn(),x:danger+22,section:'chase',ground:null,checkpoint:STAGES[0].checkpointByPlatform.get(chase.entry)};
+ stepRunner(first,{dir:0},59);
+ assert.equal(first.x,STAGES[0].checkpoints[first.checkpoint].x);
+ assert.equal(first.falls,1);
+ const s=STAGES[1].segments.find(s=>s.kind==='swim'),bubble=swimCell(s,0,0);
+ const cp=STAGES[1].checkpointByPlatform.get(s.entry);
+ const second={...spawn(),stage:1,x:bubble.bubble,y:bubble.y,ground:null,sinking:true,section:'swim',oxygen:.01,checkpoint:cp};
+ stepRunner(second,{dir:0},1);
+ assert(second.oxygen>OXYGEN-1);
+ second.oxygen=.01;second.x=bubble.bubble+90;
+ stepRunner(second,{dir:0},1+STEP);
+ assert.equal(second.falls,1);
+ assert.equal(second.x,STAGES[1].checkpoints[cp].x);
+});
+
+test('horizontal platforms carry runners, bridge pieces fall, and old progress maps onto the expanded route',()=>{
+ const level=STAGES[1],lift=level.terrain.find(p=>p.motion?.type==='slide'),left=platformX(lift,1);
+ const r={...spawn(),stage:1,x:left+lift.w/2,y:lift.y,ground:lift.id,section:'escape',escaped:true};
+ stepRunner(r,{dir:0},1+STEP);
+ assert.equal(r.ground,lift.id);
+ assert(Math.abs(r.x-(platformX(lift,1+STEP)+lift.w/2))<.01);
+ const bridge=STAGES[0].terrain.find(p=>p.collapse);
+ assert([0,1,2,3,4,5,6].some(t=>bridgeGone(bridge,t)));
+ const versionOne={...spawn(),x:STAGES[0].inserts[0].legacyStart+90,checkpoint:3,ground:25};
+ const v2=upgradeRunnerLayout(versionOne);
+ assert(v2.x>versionOne.x);
+ assert.equal(v2.ground,STAGES[0].originalTerrain[versionOne.ground]);
+ assert.equal(v2.checkpoint,STAGES[0].originalCheckpoints[3]);
 });
 
 test('all thirteen athletes have individual frame sequences and react to jump, landing and finish',async()=>{
