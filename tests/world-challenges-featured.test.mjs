@@ -8,18 +8,19 @@ const start=source.indexOf('function renderChallenges(root){');
 const end=source.indexOf('function renderShop(root){',start);
 const markup=source.slice(start,end);
 
-test('The existing playable cards and The Last Standing link to their own lobbies',()=>{
+test('Published challenges link to their own lobbies',()=>{
  assert(start>0&&end>start);
  assert(markup.includes('href="/juegos/last-grip/"'));
  assert(markup.includes('href="/juegos/bonju-chef/"'));
  assert(markup.includes('href="/juegos/hot-potato/index.html"'));
  assert.equal(WORLD_CHALLENGE_CARDS.find(c=>c.id==='the-last-standing').lobby,'/juegos/the-last-standing/');
- assert.equal(WORLD_CHALLENGE_CARDS.filter(c=>c.lobby).length,1);
+ assert.equal(WORLD_CHALLENGE_CARDS.find(c=>c.id==='gym-camila').lobby,'/juegos/gym-camila/');
+ assert.equal(WORLD_CHALLENGE_CARDS.filter(c=>c.lobby).length,2);
  assert.doesNotMatch(markup,/challenge-catalog-heading|challenge-world-card|challenge-dodge-card|challenge-preview|ELIGE TU PRÓXIMO DESAFÍO/);
  assert.doesNotMatch(markup,/new WorldScene/);
 });
 
-test('fourteen supplied artwork cards retain their order and only the live challenge opens a lobby',()=>{
+test('fourteen supplied artwork cards retain their order and only live challenges open a lobby',()=>{
  assert.equal(WORLD_CHALLENGE_CARDS.length,14);
  assert.equal(new Set(WORLD_CHALLENGE_CARDS.map(c=>c.id)).size,14);
  const expected=['apo-cars','gym-camila','the-hunt','the-x-feud','the-last-standing','critical-flow','the-brain','the-witching-hour','make-that-noise','death-zone','tactical-sketch','bunker-grid','shatter-point','knockout'];

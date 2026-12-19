@@ -1,0 +1,193 @@
+import {randomUUID} from 'node:crypto';
+import {worldCharacter} from './public/juegos/world-characters.mjs';
+import {GYM_CAST,START_DELAY,STEP,botInput,spawn,standings,stepRunner,STAGES} from './public/juegos/gym-camila/course.mjs';
+
+const storeKey='gym-camila';
+const activePhases=new Set(['lobby','playing','finished']);
+const staffActions=new Set(['open','fillUsers','fillBots','removeBots','remove','start','cancel','pause','resume','announce']);
+const when=(condition,message)=>{if(!condition)throw Error(message);};
+const empty=()=>({id:null,phase:'closed',revision:0,time:0,paused:false,players:[],messages:[]});
+const quiet={dir:0,jump:false};
+
+export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audience.forEach(c=>send(c,packet)),canDirect,canPlay,beforeStart,onOpen,onSpeech,now=Date.now,autoTick=true}){
+ let game=empty(),queue=Promise.resolve(),lastTick=now(),carry=0,frames=0,durableAt=0,closing=false;
+ const input=new Map(),initialization=db.one('SELECT state FROM world_environment WHERE id=?',storeKey).then(row=>{
+  if(row){game={...empty(),...JSON.parse(row.state)};durableAt=game.time;}
+  lastTick=now();
+ });
+ const subscribed=()=>[...peers.values()].filter(c=>c.gymSubscribed&&c.ws.readyState===1);
+ const readyPeers=()=>new Map(subscribed().map(c=>[c.user.id,c]));
+ const isRacer=id=>game.players.some(p=>!p.bot&&p.id===id);
+ const engaged=id=>game.phase==='playing'&&isRacer(id);
+ function view(c,online=readyPeers()){
+  const {players,messages,...state}=game;
+  const self=c.user.id;
+  return {type:'gym-state',game:{...state,self,staff:c.gymStaff,canJoin:game.phase==='lobby'&&c.gymEligible&&!c.gymWatching,characterId:c.characterId,
+   watching:activePhases.has(game.phase)&&!isRacer(self)&&(c.gymWatching||game.phase!=='lobby'),capacity:GYM_CAST.length,messages,
+   players:players.map(({runner,...p})=>({...p,connected:p.bot||online.has(p.id)}))}};
+ }
+ function publish(){
+  const online=readyPeers();
+  for(const c of online.values())send(c,view(c,online));
+ }
+ function frame(){
+  const rows=game.players.map(({runner:r,id})=>[id,r.stage,Math.round(r.x*10)/10,Math.round(r.y*10)/10,Math.round(r.vx),Math.round(r.vy),
+   r.ground,r.face,r.checkpoint,r.falls,Math.round(r.recovery*100)/100,r.finishedAt,input.get(id)?.seq??0,r.coyote,r.buffer,!!r.duck]);
+  const packet={type:'gym-frame',id:game.id,time:game.time,paused:game.paused,players:rows};
+  sendFrame(subscribed().filter(c=>(c.ws.bufferedAmount||0)<24000),packet);
+ }
+ function serial(work){
+  const pending=queue.then(work);
+  queue=pending.catch(()=>{});
+  return pending;
+ }
+ function save(snapshot){
+  return db.run('INSERT INTO world_environment(id,state,updated) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state,updated=excluded.updated',
+   storeKey,JSON.stringify(snapshot),now());
+ }
+ function finish(){
+  game.phase='finished';
+  game.paused=false;
+  game.revision++;
+  input.clear();
+  frame();
+  publish();
+  const snapshot=structuredClone(game);
+  void serial(()=>save(snapshot)).catch(error=>console.error('Gym Camila: resultados',error.message));
+ }
+ function tick(timestamp=now()){
+  const elapsed=Math.max(0,timestamp-lastTick);
+  lastTick=timestamp;
+  if(game.phase!=='playing'||game.paused){carry=0;return;}
+  // Limit physics catch-up. Wall time still counts after an event-loop stall.
+  if(elapsed>1000)game.time+=(elapsed-1000)/1000;
+  carry+=Math.min(1000,elapsed)/1000;
+  let stepped=false;
+  while(carry>=STEP-1e-8){
+   carry-=STEP;stepped=true;
+   game.time+=STEP;
+   for(const [index,p] of game.players.entries()){
+    const controls=p.bot?botInput(p.runner,game.time,index):input.get(p.id);
+    stepRunner(p.runner,controls&&(p.bot||timestamp-controls.at<850)?controls:quiet,game.time);
+    if(controls?.jump)controls.jump=false;
+   }
+   if(game.players.every(p=>p.runner.finishedAt!==null)){finish();return;}
+   if(++frames%3===0)frame();
+  }
+  if(stepped&&game.time-durableAt>=10){
+   durableAt=game.time;
+   const snapshot=structuredClone(game);
+   void serial(()=>game.id===snapshot.id&&game.phase==='playing'&&save(snapshot)).catch(error=>console.error('Gym Camila: progreso',error.message));
+  }
+ }
+ const timer=autoTick?setInterval(tick,1000/30):null;
+ timer?.unref?.();
+ const eligible=c=>!c.gymStaff&&GYM_CAST.includes(c.characterId)&&canPlay(c.user,c.characterId);
+ const add=(id,characterId,bot,ready)=>({id,characterId,name:worldCharacter(characterId).name,bot,ready,slot:0,runner:spawn()});
+
+ async function act(c,m){
+  await initialization;
+  const self=c.user.id,a=m.action;
+  if(a==='subscribe'){
+   c.gymStaff=await canDirect(c.user);
+   c.gymEligible=!!await eligible(c);
+   c.gymSubscribed=true;
+   if(game.phase==='lobby'&&isRacer(self))publish();else send(c,view(c));
+   if(game.phase==='playing'||game.phase==='finished')frame();
+   return;
+  }
+  when(c.gymSubscribed,'Entra al lobby de Gym Camila.');
+  if(staffActions.has(a))when(await canDirect(c.user),'Solo el staff puede dirigir este reto.');
+  when(m.gameId===game.id,'La partida cambió. Revisa el lobby.');
+  const mine=game.players.find(p=>p.id===self&&!p.bot);
+  if(a==='visit'){
+   when(activePhases.has(game.phase)&&!mine,'Todavía no hay una partida para espectar.');
+   c.gymWatching=true;send(c,view(c));return;
+  }
+  if(a==='chat'||a==='announce'){
+   when(activePhases.has(game.phase)&&(mine||c.gymWatching||c.gymStaff||game.phase==='playing'),'Entra al reto para usar el chat.');
+   const text=typeof m.text==='string'?m.text.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,220):'';
+   when(text&&now()-(c.gymLastChat??-Infinity)>=1200,'Escribe un mensaje y espera un momento antes de enviar otro.');
+   const mute=await db.one('SELECT muted_until FROM world_contestants WHERE user_id=? AND season=?',self,'antarctica-1');
+   when(!(Number(mute?.muted_until)>now()),'Tu chat está silenciado.');
+   const announcement=a==='announce';
+   const message={id:randomUUID(),userId:self,name:announcement?'María Villegas':mine?.name??c.user.name,text,created:now(),announcement};
+   c.gymLastChat=now();game.messages=[...game.messages.slice(-39),message];
+   for(const peer of subscribed())send(peer,{type:'gym-chat',gameId:game.id,message});
+   if(announcement)void Promise.resolve(onSpeech?.({...message,profile:'maria',speaker:message.name})).catch(()=>{});
+   return;
+  }
+  if(a==='open'){
+   when(['closed','finished','cancelled'].includes(game.phase),'Ya hay una partida abierta.');
+   const next={...empty(),id:randomUUID(),phase:'lobby',revision:game.revision+1};
+   await save(next);game=next;input.clear();
+   for(const peer of subscribed())peer.gymWatching=false;
+   publish();onOpen?.();return;
+  }
+  if(a==='pause'||a==='resume'){
+   when(game.phase==='playing','La carrera no está en curso.');
+   game.paused=a==='pause';game.revision++;input.clear();carry=0;lastTick=now();
+   await save(game);publish();frame();return;
+  }
+  if(a==='cancel'){
+   when(['lobby','playing'].includes(game.phase),'El reto ya terminó.');
+   const next={...game,phase:'cancelled',paused:false,revision:game.revision+1};
+   await save(next);game=next;input.clear();publish();return;
+  }
+  when(game.phase==='lobby','La inscripción está cerrada.');
+  const next=structuredClone(game);
+  if(a==='join'){
+   when(await eligible(c)&&!mine&&!next.players.some(p=>p.characterId===c.characterId),'Tu personaje debe estar activo y su plaza libre.');
+   next.players.push(add(self,c.characterId,false,false));c.gymWatching=false;
+  }else if(a==='ready'){
+   when(mine,'Primero entra al lobby.');
+   next.players.find(p=>p.id===self).ready=m.ready===true;
+  }else if(a==='leave'){
+   when(mine,'Primero entra al lobby.');
+   next.players=next.players.filter(p=>p.id!==self);
+  }else if(a==='fillUsers'){
+   for(const participant of subscribed()){
+    if(participant.gymWatching||!await eligible(participant))continue;
+    if(next.players.some(p=>!p.bot&&(p.id===participant.user.id||p.characterId===participant.characterId)))continue;
+    next.players=next.players.filter(p=>p.characterId!==participant.characterId);
+    next.players.push(add(participant.user.id,participant.characterId,false,true));
+   }
+  }else if(a==='fillBots'){
+   for(const id of GYM_CAST)if(!next.players.some(p=>p.characterId===id))next.players.push(add('bot-'+id,id,true,true));
+  }else if(a==='removeBots')next.players=next.players.filter(p=>!p.bot);
+  else if(a==='remove')next.players=next.players.filter(p=>p.id!==m.target);
+  else if(a==='start'){
+   when(next.players.length>=2,'Se necesitan al menos dos participantes.');
+   const online=readyPeers();
+   for(const p of next.players)if(!p.bot){
+    const peer=online.get(p.id);
+    when(p.ready&&peer&&peer.characterId===p.characterId&&await eligible(peer),'Todos los participantes deben estar conectados y listos.');
+   }
+   await beforeStart(next.players);
+   next.phase='playing';next.time=-START_DELAY;
+   next.players.forEach((p,i)=>{p.runner=spawn();p.slot=i;});
+  }else throw Error('Acción desconocida.');
+  if(closing)return;
+  next.revision++;
+  await save(next);game=next;
+  if(a==='start'){lastTick=now();carry=0;durableAt=game.time;input.clear();frame();}
+  publish();
+ }
+ function motion(c,m){
+  const id=c.user.id;
+  if(!c.gymSubscribed||!engaged(id)||m.gameId!==game.id||game.paused||![-1,0,1].includes(m.dir)||!Number.isSafeInteger(m.seq))return;
+  const previous=input.get(id),timestamp=now();
+  if(m.seq<=(c.gymInputSeq??0)||m.seq<1)return;
+  c.gymInputSeq=m.seq;
+  input.set(id,{dir:m.dir,jump:m.jump===true||!!previous?.jump,duck:m.duck===true,at:timestamp,seq:m.seq});
+ }
+ return {
+  active:()=>game.phase==='playing',engaged,tick,
+  handle(c,m){if(m?.type!=='gym')return; if(m.action==='motion'){motion(c,m);return;}
+   return serial(()=>act(c,m)).catch(error=>send(c,{type:'gym-error',message:error.message}));
+  },
+  disconnect(c){c.gymSubscribed=false;if(isRacer(c.user.id)){input.delete(c.user.id);if(game.phase==='lobby')publish();}},
+  results:()=>standings(game.players).map(({id,runner:r})=>({id,time:r.finishedAt,stages:r.splits.length,completed:r.stage===STAGES.length-1&&r.finishedAt!==null})),
+  close:async()=>{closing=true;clearInterval(timer);await initialization;await queue;if(game.phase==='playing')await save(game);}
+ };
+}

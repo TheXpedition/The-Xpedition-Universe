@@ -33,3 +33,139 @@ export function drawCastRig(ctx,image,{id,x=0,y=0,height=200,phase=0,moving=fals
  if(staticPose||!moving&&!seated&&!reaction&&!time)ctx.drawImage(image,0,0);else if(!moving&&!seated&&!reaction){ctx.translate(0,pose.body.f);ctx.drawImage(image,0,0);}else drawContinuousSkin(ctx,image,m,pose);
  if(bones){ctx.strokeStyle='#71f3df';ctx.fillStyle='#ffad42';ctx.lineWidth=m.h/350;for(const limb of [...pose.legs,...pose.arms]){ctx.beginPath();ctx.moveTo(limb.root.x,limb.root.y);ctx.lineTo(limb.joint.x,limb.joint.y);ctx.lineTo(limb.end.x,limb.end.y);ctx.stroke();for(const v of [limb.root,limb.joint,limb.end]){ctx.beginPath();ctx.arc(v.x,v.y,m.h/180,0,Math.PI*2);ctx.fill();}}}ctx.restore();return m;
 }
+
+function raceFoot(t){
+ const keys=[[0,-.14,0],[.22,-.015,0],[.43,.142,-.012],[.63,.105,-.154],[.83,-.07,-.118],[1,-.14,0]];
+ const i=keys.findIndex((key,index)=>index&&t<=key[0]);
+ const [a,x0,y0]=keys[i-1],[b,x1,y1]=keys[i];
+ const u=(t-a)/(b-a),ease=u*u*(3-2*u);
+ return [lerp(x0,x1,ease),lerp(y0,y1,ease)];
+}
+
+function racePose(m,action,t){
+ const stride=2*Math.PI*t;
+ const stance={
+  idle:[Math.sin(stride)*.012,Math.sin(stride)*.01],
+  run:[-.20,.034-Math.cos(stride*2)*.023],
+  jump:[lerp(-.18,.055,t),.023+Math.sin(Math.PI*t)*.037],
+  land:[-.19*Math.sin(Math.PI*t),.102*Math.sin(Math.PI*t)],
+  recover:[-.21*(1-t),.11*(1-t)],
+  finish:[.04*Math.sin(stride),.022*Math.sin(stride)],
+  crouch:[-.80,.33-Math.cos(stride*2)*.012]
+ }[action];
+ const [lean,drop]=stance,cs=Math.cos(lean),sn=Math.sin(lean),h=m.h;
+ const body={a:cs,b:sn,c:-sn,d:cs,e:m.center-cs*m.center+sn*m.hipY,f:m.hipY-sn*m.center-cs*m.hipY+h*drop};
+ const bones=[];
+ function attach(kind,side,source,posed){
+  bones.push({kind,side,to:source[1],transform:matrix(source[0],source[1],posed[0],posed[1])},
+   {kind,side,to:source[2],transform:matrix(source[1],source[2],posed[1],posed[2])});
+ }
+ for(let side=0;side<2;side++){
+  const leg=[m.hips[side],m.knees[side],m.ankles[side]],hip=apply(leg[0],body);
+  const cycle=(t+side*.5)%1,front=side===0;
+  let foot=[0,0];
+  if(action==='run')foot=raceFoot(cycle);
+  if(action==='jump')foot=front?[-.14+.095*t,-.025-.105*Math.sin(Math.PI*t)]:[.115-.067*t,-.155+.11*t];
+  if(action==='land')foot=[(front?-.045:.045)*Math.sin(Math.PI*t),0];
+  if(action==='recover')foot=[(front?-.06:.08)*(1-t),0];
+  if(action==='crouch')foot=[Math.sin(cycle*2*Math.PI)*.067,-Math.max(0,Math.cos(cycle*2*Math.PI))*.043];
+  const end=p(leg[2].x+foot[0]*h,leg[2].y+foot[1]*h);
+  const upper=length(leg[0],leg[1]),lower=length(leg[1],leg[2]);
+  const d=clamp(length(hip,end),Math.abs(upper-lower)+.01,upper+lower-.01),theta=Math.atan2(end.y-hip.y,end.x-hip.x);
+  const natural=action==='idle'||action==='finish';
+  const bend=Math.acos(clamp((upper*upper+d*d-lower*lower)/(2*upper*d),-1,1));
+  const position=natural?solve(hip,end,upper,lower,leg[0],leg[1],leg[2]):{joint:rotate(hip,theta+bend,upper),end:rotate(hip,theta,d)};
+  attach('leg',side,leg,[hip,position.joint,position.end]);
+
+  const arm=[m.shoulders[side],m.elbows[side],m.wrists[side]],shoulder=apply(arm[0],body);
+  const upperAngle=Math.atan2(arm[1].y-arm[0].y,arm[1].x-arm[0].x);
+  const lowerAngle=Math.atan2(arm[2].y-arm[1].y,arm[2].x-arm[1].x);
+  let a=upperAngle+lean,b=lowerAngle+lean;
+  if(action==='run'){
+   const drive=-Math.cos(2*Math.PI*cycle);
+   a=Math.PI/2+drive*.87;
+   b=a+.92+.19*drive;
+  }else if(action==='jump'){
+   a=(front?2.74:.87)+(front?-.59:.54)*t;
+   b=(front?3.47:1.92)+(front?-.41:.65)*t;
+  }else if(action==='land'||action==='recover'){
+   const force=action==='land'?Math.sin(Math.PI*t):1-t;
+   a+=force*(front?.85:-.64);b+=force*(front?1.07:.64);
+  }else if(action==='crouch'){
+   a=front?1.55+.14*Math.sin(stride):1.02-.13*Math.sin(stride);
+   b=front?2.82:2.44;
+  }else if(action==='finish'){
+   a=(front?2.84:.33)+(front?.13:-.13)*Math.sin(stride);
+   b=front?4.37:-.98;
+  }
+  const elbow=rotate(shoulder,a,length(arm[0],arm[1])),wrist=rotate(elbow,b,length(arm[1],arm[2]));
+  attach('arm',side,arm,[shoulder,elbow,wrist]);
+ }
+ return {body,bones};
+}
+
+const athleticParts=new WeakMap();
+function athleteParts(image,m){
+ if(athleticParts.has(image))return athleticParts.get(image);
+ const width=image.width,height=image.height,source=document.createElement('canvas');
+ source.width=width;source.height=height;
+ const read=source.getContext('2d',{willReadFrequently:true});
+ read.drawImage(image,0,0);
+ const pixels=read.getImageData(0,0,width,height);
+ const names=['body','leg00','leg01','leg10','leg11','arm00','arm01','arm10','arm11'];
+ const parts=Object.fromEntries(names.map(name=>[name,read.createImageData(width,height)]));
+ const copy=(name,i,strength=1)=>{
+  const dst=parts[name].data,src=pixels.data;
+  dst[i]=src[i];dst[i+1]=src[i+1];dst[i+2]=src[i+2];dst[i+3]=Math.max(dst[i+3],src[i+3]*strength);
+ };
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const i=(y*width+x)*4;
+  if(pixels.data[i+3]===0)continue;
+  const at=p(x,y),torso=clamp((y-m.shoulderY)/(m.hipY-m.shoulderY));
+  const left=lerp(m.shoulders[0].x,m.hips[0].x,torso)-width*.035;
+  const right=lerp(m.shoulders[1].x,m.hips[1].x,torso)+width*.035;
+  const armSide=x<left?0:x>right?1:-1;
+  let kind,side,root,joint,end;
+  if(armSide>=0&&y>m.shoulderY&&y<m.wrists[armSide].y+height*.06&&
+   Math.min(distance(at,m.shoulders[armSide],m.elbows[armSide]),distance(at,m.elbows[armSide],m.wrists[armSide]))<height*.067){
+   kind='arm';side=armSide;root=m.shoulders[side];joint=m.elbows[side];end=m.wrists[side];
+  }else if(y>m.hipY+height*.025){
+   const t=clamp((y-m.hipY)/(m.knees[0].y-m.hipY));
+   const a=lerp(m.hips[0].x,m.knees[0].x,t),b=lerp(m.hips[1].x,m.knees[1].x,t);
+   side=x<(a+b)/2?0:1;
+   kind='leg';root=m.hips[side];joint=m.knees[side];end=m.ankles[side];
+  }else{copy('body',i);continue;}
+  const key=kind+side;
+  const yJoin=joint.y+(x-joint.x)*(root.x-end.x)/(end.y-root.y||1)*.25;
+  const overlap=height*(kind==='leg'?.027:.024);
+  copy(key+(y<yJoin?'0':'1'),i);
+  if(Math.abs(y-yJoin)<overlap)copy(key+(y<yJoin?'1':'0'),i,clamp(1.2-Math.abs(y-yJoin)/overlap));
+  if(y<root.y+height*(kind==='arm'?.054:.061))copy('body',i,clamp(2-(y-root.y)/(height*.04)));
+ }
+ const canvasFor=data=>{
+  const layer=document.createElement('canvas');layer.width=width;layer.height=height;
+  layer.getContext('2d').putImageData(data,0,0);return layer;
+ };
+ const output=Object.fromEntries(Object.entries(parts).map(([key,data])=>[key,canvasFor(data)]));
+ athleticParts.set(image,output);
+ return output;
+}
+
+// Used to bake layered athletic animation. The race only draws the baked atlas.
+export function drawGymCastFrame(ctx,image,model,action,phase,{x,y,height}){
+ const scale=height/(model.ground-model.top),pose=racePose(model,action,phase);
+ ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);ctx.translate(-model.center,-model.ground);
+ const draw=(sprite,m)=>{
+  ctx.save();ctx.transform(m.a,m.b,m.c,m.d,m.e,m.f);ctx.drawImage(sprite,0,0);ctx.restore();
+ };
+ if(action==='idle'){draw(image,pose.body);}
+ else{
+  const parts=athleteParts(image,model);
+  const pair=(kind,side)=>{
+   const [top,base]=pose.bones.filter(b=>b.kind===kind&&b.side===side);
+   draw(parts[kind+side+'1'],base.transform);draw(parts[kind+side+'0'],top.transform);
+  };
+  pair('arm',1);pair('leg',1);pair('leg',0);draw(parts.body,pose.body);pair('arm',0);
+ }
+ ctx.restore();
+}

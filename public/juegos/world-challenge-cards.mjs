@@ -2,7 +2,7 @@
 // Los logos son imágenes originales aportadas por el creador de The Xpedition.
 export const WORLD_CHALLENGE_CARDS=Object.freeze([
   Object.freeze({id:"apo-cars",title:"Apo-Cars",category:"CARRERAS · AUTOS · VELOCIDAD",description:"Circuito de carreras apocalípticas: velocidad, maniobras y adelantamientos.",image:"/juegos/challenge-catalog/art/apo-cars.webp"}),
-  Object.freeze({id:"gym-camila",title:"Gym Camila",category:"DEPORTE · GIMNASIO · RESISTENCIA",description:"Pruebas físicas de fuerza, entrenamiento, resistencia y desempeño atlético.",image:"/juegos/challenge-catalog/art/gym-camila.webp"}),
+  Object.freeze({id:"gym-camila",lobby:"/juegos/gym-camila/",title:"Gym Camila",category:"VELOCIDAD · OBSTÁCULOS · RESISTENCIA",description:"Corre por el cañón, supera la inundación y cruza la fundición. El cronómetro decide cada puesto.",image:"/juegos/challenge-catalog/art/gym-camila.webp"}),
   Object.freeze({id:"the-hunt",title:"The Hunt",category:"BÚSQUEDA · CAZA · EXPLORACIÓN",description:"Rastrea pistas y objetivos por el mundo antes que tus rivales.",image:"/juegos/challenge-catalog/art/the-hunt.webp"}),
   Object.freeze({id:"the-x-feud",title:"The X Feud",category:"PREGUNTAS · EQUIPOS · RESPUESTAS",description:"Dos bandos compiten para descubrir las respuestas más populares.",image:"/juegos/challenge-catalog/art/the-x-feud.webp"}),
   Object.freeze({id:"the-last-standing",lobby:"/juegos/the-last-standing/",title:"The Last Standing",category:"EQUILIBRIO · RESISTENCIA · ALTURA",description:"Permanece de pie sobre una estructura; el último en mantenerse gana.",image:"/juegos/challenge-catalog/art/the-last-standing.webp"}),

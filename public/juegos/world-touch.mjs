@@ -3,7 +3,7 @@ export function bindWorldTouch({joystick,run,jump,change,onJump}){
  let stick=null,runner=null,hold=0,locked=false,x=0,y=0,running=false;
  const publish=()=>change({x,y,run:running});
  function setRun(value){
-  run.setAttribute('aria-pressed',String(value));
+  run?.setAttribute('aria-pressed',String(value));
   if(running===value)return;
   running=value;
   publish();
@@ -44,9 +44,9 @@ export function bindWorldTouch({joystick,run,jump,change,onJump}){
  }
  for(const type of ['pointerup','pointercancel','lostpointercapture']){
   joystick.addEventListener(type,releaseStick);
-  run.addEventListener(type,releaseRun);
+  run?.addEventListener(type,releaseRun);
  }
- run.addEventListener('pointerdown',e=>{
+ run?.addEventListener('pointerdown',e=>{
   if(runner!==null||e.button!==0)return;
   e.preventDefault();
   runner=e.pointerId;
@@ -55,18 +55,18 @@ export function bindWorldTouch({joystick,run,jump,change,onJump}){
   setRun(true);
   hold=setTimeout(()=>{locked=true;},420);
  });
- run.addEventListener('click',e=>{if(e.detail===0){locked=!locked;setRun(locked);}});
+ run?.addEventListener('click',e=>{if(e.detail===0){locked=!locked;setRun(locked);}});
  jump.addEventListener('pointerdown',e=>{
   if(e.button!==0)return;
   e.preventDefault();
   onJump();
  });
  jump.addEventListener('click',e=>{if(e.detail===0)onJump();});
- for(const control of [joystick,run,jump])control.addEventListener('contextmenu',e=>e.preventDefault());
+ for(const control of [joystick,run,jump])control?.addEventListener('contextmenu',e=>e.preventDefault());
  return ()=>{
   stick=null;runner=null;locked=false;x=0;y=0;running=false;
   clearTimeout(hold);
   knob.style.transform='';
-  run.setAttribute('aria-pressed','false');
+  run?.setAttribute('aria-pressed','false');
  };
 }
