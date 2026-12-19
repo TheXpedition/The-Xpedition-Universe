@@ -192,6 +192,27 @@ export function readSegmentFrame(frame){
  return state;
 }
 export const spawn=()=>({stage:0,x:96,y:BASE,vx:0,vy:0,ground:0,face:1,checkpoint:-1,falls:0,recovery:0,coyote:0,buffer:0,duck:false,finishedAt:null,splits:[],...resetSegment()});
+export function resumeRunner(r,time){
+ const parked=r.parkedAt;
+ if(parked==null)return;
+ delete r.parkedAt;
+ const elapsed=Math.max(0,time-parked),level=STAGES[r.stage];
+ if(r.section==='chase'||r.section==='escape')r.entered+=elapsed;
+ if(r.released>=0)r.releaseUntil+=elapsed;
+ const platform=r.ground===null?null:level.terrain[r.ground];
+ if(platform){
+  r.x+=platformX(platform,time)-platformX(platform,parked);
+  r.y=surfaceHeight(platform,time,r.x);
+ }else if(r.section==='ropes'&&r.grip>=0){
+  const rope=segmentAt(level,r.x)?.ropes?.[r.grip];
+  if(rope){
+   const hand=ropeEnd(rope,time,r.lean);
+   r.x=hand.x;r.y=hand.y+32;
+  }
+ }
+ // Inputs received before disconnect never carry into the new socket.
+ r.buffer=0;
+}
 let previousStages;
 export function upgradeRunnerLayout(r,layout=1){
  const level=STAGES[r.stage];

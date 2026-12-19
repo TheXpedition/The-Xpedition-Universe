@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {worldCharacter} from './public/juegos/world-characters.mjs';
-import {COURSE_LAYOUT,GYM_CAST,START_DELAY,STEP,botInput,segmentFrame,spawn,standings,stepRunner,STAGES,upgradeRunnerLayout} from './public/juegos/gym-camila/course.mjs';
+import {COURSE_LAYOUT,GYM_CAST,START_DELAY,STEP,botInput,resumeRunner,segmentFrame,spawn,standings,stepRunner,STAGES,upgradeRunnerLayout} from './public/juegos/gym-camila/course.mjs';
 
 const storeKey='gym-camila';
 const activePhases=new Set(['lobby','playing','finished']);
@@ -24,7 +24,8 @@ export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audi
  });
  const subscribed=()=>[...peers.values()].filter(c=>c.gymSubscribed&&c.ws.readyState===1);
  const readyPeers=()=>new Map(subscribed().map(c=>[c.user.id,c]));
- const isRacer=id=>game.players.some(p=>!p.bot&&p.id===id);
+ const racerFor=id=>game.players.find(p=>!p.bot&&p.id===id);
+ const isRacer=id=>!!racerFor(id);
  const engaged=id=>game.phase==='playing'&&isRacer(id);
  function view(c,online=readyPeers()){
   const {players,messages,...state}=game;
@@ -38,7 +39,7 @@ export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audi
   for(const c of online.values())send(c,view(c,online));
  }
  function frame(){
-  const rows=game.players.map(({runner:r,id})=>[id,r.stage,Math.round(r.x*10)/10,Math.round(r.y*10)/10,Math.round(r.vx),Math.round(r.vy),
+  const rows=game.players.map(({runner:r,id})=>[id,r.stage,Math.round(r.x*10)/10,Math.round(r.y*10)/10,r.parkedAt==null?Math.round(r.vx):0,r.parkedAt==null?Math.round(r.vy):0,
    r.ground,r.face,r.checkpoint,r.falls,Math.round(r.recovery*100)/100,r.finishedAt,input.get(id)?.seq??0,r.coyote,r.buffer,!!r.duck,segmentFrame(r)]);
   const packet={type:'gym-frame',id:game.id,time:game.time,paused:game.paused,players:rows};
   sendFrame(subscribed().filter(c=>(c.ws.bufferedAmount||0)<24000),packet);
@@ -51,6 +52,23 @@ export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audi
  function save(snapshot){
   return db.run('INSERT INTO world_environment(id,state,updated) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state,updated=excluded.updated',
    storeKey,JSON.stringify(snapshot),now());
+ }
+ function park(r,time){
+  if(r.finishedAt===null&&r.parkedAt==null){r.parkedAt=time;return true;}
+  return false;
+ }
+ function disconnect(c){
+  if(!c.gymSubscribed)return;
+  c.gymSubscribed=false;
+  const racer=racerFor(c.user.id);
+  if(!racer)return;
+  input.delete(racer.id);
+  if(game.phase==='playing'&&park(racer.runner,game.time)){
+   const id=game.id;
+   void serial(()=>game.id===id&&game.phase==='playing'&&save(game))
+    .catch(error=>console.error('Gym Camila: guardado de reconexión',error.message));
+  }
+  if(game.phase==='lobby'||game.phase==='playing')publish();
  }
  function finish(){
   game.phase='finished';
@@ -69,11 +87,13 @@ export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audi
   // Limit physics catch-up. Wall time still counts after an event-loop stall.
   if(elapsed>1000)game.time+=(elapsed-1000)/1000;
   carry+=Math.min(1000,elapsed)/1000;
+  const online=readyPeers();
   let stepped=false;
   while(carry>=STEP-1e-8){
    carry-=STEP;stepped=true;
    game.time+=STEP;
    for(const [index,p] of game.players.entries()){
+    if(!p.bot&&!online.has(p.id)){park(p.runner,game.time-STEP);continue;}
     const controls=p.bot?botInput(p.runner,game.time,index):input.get(p.id);
     stepRunner(p.runner,controls&&(p.bot||timestamp-controls.at<850)?controls:quiet,game.time);
     if(controls?.jump)controls.jump=false;
@@ -89,6 +109,16 @@ export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audi
  }
  const timer=autoTick?setInterval(tick,1000/30):null;
  timer?.unref?.();
+ const probe=autoTick?setInterval(()=>{
+  if(game.phase!=='playing')return;
+  for(const c of subscribed()){
+   if(!isRacer(c.user.id))continue;
+   if((c.gymMissedPongs??0)>=2){disconnect(c);c.ws.terminate();continue;}
+   c.gymMissedPongs=(c.gymMissedPongs??0)+1;
+   c.ws.ping();
+  }
+ },3000):null;
+ probe?.unref?.();
  const eligible=c=>!c.gymStaff&&GYM_CAST.includes(c.characterId)&&canPlay(c.user,c.characterId);
  const add=(id,characterId,bot,ready)=>({id,characterId,name:worldCharacter(characterId).name,bot,ready,slot:0,runner:spawn()});
 
@@ -98,8 +128,15 @@ export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audi
   if(a==='subscribe'){
    c.gymStaff=await canDirect(c.user);
    c.gymEligible=!!await eligible(c);
+   if(c.ws.readyState!==1)return;
+   if(!c.gymSubscribed&&c.gymMissedPongs==null){
+    c.gymMissedPongs=0;
+    c.ws.on?.('pong',()=>{c.gymMissedPongs=0;});
+   }
    c.gymSubscribed=true;
-   if(game.phase==='lobby'&&isRacer(self))publish();else send(c,view(c));
+   const racer=racerFor(self);
+   if(racer&&game.phase==='playing')resumeRunner(racer.runner,game.time);
+   if(racer&&(game.phase==='lobby'||game.phase==='playing'))publish();else send(c,view(c));
    if(game.phase==='playing'||game.phase==='finished')frame();
    return;
   }
@@ -193,8 +230,8 @@ export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audi
   handle(c,m){if(m?.type!=='gym')return; if(m.action==='motion'){motion(c,m);return;}
    return serial(()=>act(c,m)).catch(error=>send(c,{type:'gym-error',message:error.message}));
   },
-  disconnect(c){c.gymSubscribed=false;if(isRacer(c.user.id)){input.delete(c.user.id);if(game.phase==='lobby')publish();}},
+  disconnect,
   results:()=>standings(game.players).map(({id,runner:r})=>({id,time:r.finishedAt,stages:r.splits.length,completed:r.stage===STAGES.length-1&&r.finishedAt!==null})),
-  close:async()=>{closing=true;clearInterval(timer);await initialization;await queue;if(game.phase==='playing')await save(game);}
+  close:async()=>{closing=true;clearInterval(timer);clearInterval(probe);await initialization;await queue;if(game.phase==='playing')await save(game);}
  };
 }

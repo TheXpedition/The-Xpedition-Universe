@@ -2,15 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {createGymCamila} from '../world-gym-camila.mjs';
-import {GYM_CAST,STAGES,atHeight,beltBounds,botInput,hazardPosition,platformX,readSegmentFrame,segmentFrame,surfaceHeight,STEP,spawn,stepRunner,upgradeRunnerLayout} from '../public/juegos/gym-camila/course.mjs';
+import {GYM_CAST,STAGES,atHeight,beltBounds,botInput,hazardPosition,platformX,readSegmentFrame,resumeRunner,segmentFrame,surfaceHeight,STEP,spawn,stepRunner,upgradeRunnerLayout} from '../public/juegos/gym-camila/course.mjs';
 import {boulderAt,bridgeGone,OXYGEN,ropeEnd,segmentAt,swimCell} from '../public/juegos/gym-camila/segments.mjs';
 import {WORLD_CHALLENGE_CARDS} from '../public/juegos/world-challenge-cards.mjs';
 import {GYM_ATLAS,GYM_MOTIONS,runnerMotion} from '../public/juegos/gym-camila/motion.mjs';
 import sharp from 'sharp';
 
-function setup(){
+function setup(snapshot){
  const peers=new Map(),views=new Map(),frames=new Map(),errors=new Map();
- let time=10000,backup;
+ let time=10000,backup=snapshot&&JSON.stringify(snapshot);
  const db={one:async sql=>sql.includes('world_contestants')?null:backup&&{state:backup},run:async(_sql,_id,data)=>{backup=data;}};
  const gym=createGymCamila({db,peers,autoTick:false,now:()=>time,canDirect:user=>user.id==='staff',canPlay:()=>true,
   beforeStart:async()=>{},send:(c,m)=>{
@@ -132,6 +132,66 @@ test('shared ropes grab independently, release immediately and synchronize their
  assert(racers[0].vx>0&&racers[0].vy<0);
  assert.equal(racers[1].grip,0);
  assert.equal(readSegmentFrame(segmentFrame(racers[0])).released,0);
+});
+
+test('a disconnect parks only the runner, restores the same race, and cannot carry progress into a new race',async t=>{
+ const f=setup();t.after(()=>f.gym.close());
+ const [staff,player,other]=await Promise.all([f.connect('staff',null),f.connect('andromeda','andromeda'),f.connect('ivy','ivy')]);
+ const row=(frames,id)=>frames.get('staff').players.find(r=>r[0]===id);
+ async function start(){
+  await f.act(staff,'open');await f.act(staff,'fillUsers');await f.act(staff,'start');
+ }
+ await start();
+ const id=f.views.get('staff').id;
+ for(let frame=0;frame<174;frame++)f.tick();
+ for(let seq=1;seq<=17;seq++){f.act(player,'motion',{dir:1,seq});f.tick();}
+ f.act(player,'motion',{dir:1,jump:true,seq:18});
+ for(let frame=0;frame<4;frame++)f.tick();
+ const before=row(f.frames,'andromeda'),clock=f.frames.get('staff').time;
+ assert(before[2]>145&&before[3]<315);
+ f.gym.disconnect(player);
+ for(let seq=1;seq<=75;seq++){f.act(other,'motion',{dir:seq<30?1:0,seq});f.tick();}
+ const stopped=row(f.frames,'andromeda');
+ assert.equal(f.views.get('staff').players.find(p=>p.id==='andromeda').connected,false);
+ assert.deepEqual(stopped.slice(1,4),before.slice(1,4));
+ assert.equal(stopped[8],before[8]);assert.equal(stopped[9],before[9]);
+ assert(row(f.frames,'ivy')[2]>110);
+ assert(f.frames.get('staff').time>clock+2);
+
+ const back=await f.connect('andromeda','andromeda');
+ assert.equal(f.views.get('andromeda').id,id);
+ assert.deepEqual(row(f.frames,'andromeda').slice(1,4),before.slice(1,4));
+ assert.equal(f.views.get('staff').players.find(p=>p.id==='andromeda').connected,true);
+ f.gym.disconnect(back);await f.gym.close();
+ const saved=f.backup(),restored=setup(saved);t.after(()=>restored.gym.close());
+ const restoredStaff=await restored.connect('staff',null);
+ const restoredPlayer=await restored.connect('andromeda','andromeda');
+ assert.equal(restored.views.get('andromeda').id,id);
+ assert.equal(row(restored.frames,'andromeda')[2],stopped[2]);
+ await restored.act(restoredStaff,'cancel');
+ await restored.act(restoredStaff,'open');
+ await restored.connect('ivy','ivy');
+ await restored.act(restoredStaff,'fillUsers');await restored.act(restoredStaff,'start');
+ assert.notEqual(restored.views.get('andromeda').id,id);
+ restored.act(restoredPlayer,'motion',{gameId:id,dir:1,jump:true,seq:1});
+ for(let frame=0;frame<190;frame++)restored.tick();
+ assert.equal(row(restored.frames,'andromeda')[2],96);
+ assert.equal(row(restored.frames,'andromeda')[3],337);
+});
+
+test('resuming preserves oxygen and the local obstacle timer and realigns a moving platform',()=>{
+ const dam=STAGES[1],swim=dam.segments.find(s=>s.kind==='swim'),escape=dam.segments.find(s=>s.kind==='escape');
+ const swimming={...spawn(),stage:1,x:swim.waterStart+345,y:231,section:'swim',sinking:true,ground:null,oxygen:8,parkedAt:17};
+ resumeRunner(swimming,26);
+ assert.equal(swimming.x,swim.waterStart+345);assert.equal(swimming.y,231);assert.equal(swimming.oxygen,8);
+ assert.equal(swimming.parkedAt,undefined);
+ const lift=dam.terrain.find(p=>p.motion?.type==='slide');
+ const climbing={...spawn(),stage:1,x:platformX(lift,20)+43,y:lift.y,section:'escape',ground:lift.id,parkedAt:20,entered:16,checkpoint:escape.firstCheckpoint};
+ resumeRunner(climbing,25);
+ assert.equal(climbing.entered,21);
+ assert.equal(climbing.x,platformX(lift,25)+43);
+ assert.equal(climbing.y,lift.y);
+ assert.equal(climbing.checkpoint,escape.firstCheckpoint);
 });
 
 test('checkpoints recover runners from the boulder and oxygen loss, and bubbles refill air',()=>{

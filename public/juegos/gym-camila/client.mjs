@@ -26,6 +26,7 @@ const fullControl=$('full-view');
 const fullElement=()=>document.fullscreenElement||document.webkitFullscreenElement;
 const supportsFull=()=>!!(fullRoot.requestFullscreen&&document.fullscreenEnabled||fullRoot.webkitRequestFullscreen&&document.webkitFullscreenEnabled);
 let game,socket,connected=false,muted=false,pending=false,attempts=0;
+let reconnectTimer,rejoining=false,blockedSession=false;
 let latest,history=[],predicted,predictedTime=0,visualX=0,visualY=0,jumpQueued=false,seq=0,ack=0,rtt=.07;
 let previous=0,nextPaint=0,frameRequest=0,lastHUD=0,lastSection=-1,announceTimer,noticeTimer,renderedResults=null,lastNotice='';
 const motionLog=[],keys=new Set(),bubbles=new Map();
@@ -169,7 +170,8 @@ function renderState(){
  $('phase').textContent=game.paused?'En pausa':label[game.phase];
  $('lobby').hidden=playing||done;$('race').hidden=!playing;$('results').hidden=!done;
  $('progress').hidden=!playing;$('race-clock').hidden=!playing;
- $('spectator').hidden=!playing||racing;
+ const activeRacer=game.players.some(p=>p.id===game.self&&!p.bot)&&latest?.mapped.get(game.self)?.finishedAt==null;
+ $('spectator').hidden=!playing||activeRacer;
  $('touch-controls').hidden=!racing||game.paused;
  $('rotate-notice').setAttribute('aria-hidden',String(!playing||!mobilePortrait.matches));
  if(!racing)release();
@@ -204,7 +206,7 @@ for(const a of ['chat','announce']){
 }
 $('cancel').onclose=()=>{if($('cancel').returnValue==='cancel')action('cancel');};
 
-function canControl(){return !mobilePortrait.matches&&connected&&game?.phase==='playing'&&game.players.some(p=>!p.bot&&p.id===game.self)&&latest?.mapped.get(game.self)?.finishedAt==null;}
+function canControl(){return !mobilePortrait.matches&&connected&&!rejoining&&game?.phase==='playing'&&game.players.some(p=>!p.bot&&p.id===game.self)&&latest?.mapped.get(game.self)?.finishedAt==null;}
 const direction=()=>(Number(keys.has('right'))-Number(keys.has('left')))||touchX;
 const vertical=()=>(Number(keys.has('duck'))-Number(keys.has('up')))||touchY;
 const inputFrame=(jump=false)=>({dir:direction(),vertical:vertical(),duck:vertical()>0,jump});
@@ -240,6 +242,8 @@ function predictStep(r,input,time){
  if(trial.stage===r.stage&&trial.falls===r.falls&&trial.finishedAt===r.finishedAt)Object.assign(r,trial);
 }
 function acceptFrame(packet){
+ const resumed=rejoining&&packet.id===game?.id;
+ if(resumed){rejoining=false;latest=null;history=[];predicted=null;}
  if(packet.id!==game?.id||latest&&packet.time<latest.time)return;
  const t=performance.now();
  const mapped=new Map(packet.players.map(([id,stage,x,y,vx,vy,ground,face,checkpoint,falls,recovery,finishedAt,n,coyote,buffer,duck,section])=>
@@ -270,8 +274,9 @@ function acceptFrame(packet){
    visualX=clamp(old.x+visualX-predicted.x,-46,46);
    visualY=clamp(old.y+visualY-predicted.y,-32,32);
   }else{visualX=visualY=0;}
-  if(arrived)renderState();
+  if(arrived||resumed)renderState();
  }
+ else if(resumed)renderState();
  if(game.phase==='finished')renderResults();
 }
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -378,15 +383,18 @@ function renderResults(){
 }
 
 function connect(){
+ clearTimeout(reconnectTimer);
  const url=new URL(worldSocketPath('/world/live'),location.href);
  url.protocol=location.protocol==='https:'?'wss:':'ws:';url.searchParams.set('gymCamila','1');
  const peer=socket=new WebSocket(url);
- peer.addEventListener('open',()=>{connected=true;attempts=0;wire('subscribe');renderMenus();});
+ peer.addEventListener('open',()=>{wire('subscribe');});
  peer.addEventListener('message',event=>{
+  if(peer!==socket)return;
   const packet=JSON.parse(event.data);
   if(packet.type==='gym-state'){
    const old=game?.id;
-   game=packet.game;pending=false;
+   game=packet.game;connected=true;attempts=0;pending=false;
+   if(old!==game.id||game.phase!=='playing')rejoining=false;
    if(old!==game.id||latest&&latest.time>game.time+.15){
     latest=null;history=[];predicted=null;visualX=visualY=0;lastSection=-1;lastNotice='';
     if(old!==game.id){$('messages').replaceChildren();bubbles.clear();}
@@ -405,10 +413,13 @@ function connect(){
  });
  peer.addEventListener('close',event=>{
   if(peer!==socket)return;
-  connected=false;pending=false;release();renderState();
-  if([4002,4003].includes(event.code)){notice(event.reason||'Tu acceso a Gym Camila terminó.');return;}
+  connected=false;pending=false;rejoining=game?.phase==='playing';motionLog.length=0;ack=0;release();renderState();
+  if([4002,4003].includes(event.code)){
+   blockedSession=true;notice(event.reason||'Tu acceso a Gym Camila terminó.');return;
+  }
   if(!game&&attempts>1)notice('Entra a Gym Camila desde una sesión activa de World.');
-  if(attempts<8)setTimeout(connect,Math.min(9000,650*2**attempts++));
+  if(game?.phase==='playing'||attempts<8)reconnectTimer=setTimeout(connect,Math.min(9000,650*2**Math.min(attempts++,4)));
  });
 }
+window.addEventListener('online',()=>{if(!blockedSession&&socket?.readyState===WebSocket.CLOSED)connect();});
 connect();
