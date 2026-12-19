@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {createGymCamila} from '../world-gym-camila.mjs';
 import {GYM_CAST,STAGES,atHeight,beltBounds,botInput,hazardPosition,platformX,readSegmentFrame,segmentFrame,surfaceHeight,STEP,spawn,stepRunner,upgradeRunnerLayout} from '../public/juegos/gym-camila/course.mjs';
-import {boulderAt,bridgeGone,OXYGEN,ropeEnd,swimCell} from '../public/juegos/gym-camila/segments.mjs';
+import {boulderAt,bridgeGone,OXYGEN,ropeEnd,segmentAt,swimCell} from '../public/juegos/gym-camila/segments.mjs';
 import {WORLD_CHALLENGE_CARDS} from '../public/juegos/world-challenge-cards.mjs';
 import {GYM_ATLAS,GYM_MOTIONS,runnerMotion} from '../public/juegos/gym-camila/motion.mjs';
 import sharp from 'sharp';
@@ -69,7 +69,8 @@ test('13 participant sessions race from the same start to the same finish and pe
    const input=botInput(runner,raceTime,i);
    f.act(peer,'motion',{seq:frame,...input});
    stepRunner(runner,input,raceTime);
-   if(runner.section)sections.add(runner.section);
+   const section=segmentAt(STAGES[runner.stage],runner.x);
+   if(section&&runner.section===section.kind)sections.add(runner.stage+':'+section.sector);
    if(runner.sinking)driver.swim+=STEP;
    if(runner.section==='chase')driver.chase+=STEP;
   });
@@ -78,15 +79,47 @@ test('13 participant sessions race from the same start to the same finish and pe
  assert.equal(f.views.get('staff').phase,'finished');
  const results=f.gym.results();
  assert.equal(results.length,13);
- assert(results.every(r=>r.completed&&r.stages===3&&r.time>=16*60&&r.time<21*60));
+ assert(results.every(r=>r.completed&&r.stages===3&&r.time>=17*60&&r.time<21*60));
  assert.deepEqual(results.map(r=>r.time),results.map(r=>r.time).sort((a,b)=>a-b));
  for(const driver of drivers){
-  assert.deepEqual([...driver.sections],['chase','bridge','ropes','escape','swim','gears','cart']);
+  const expected=STAGES.flatMap((stage,index)=>stage.segments.map(s=>index+':'+s.sector));
+  assert.deepEqual([...driver.sections],expected);
   assert(driver.swim>4.5*60&&driver.swim<6*60);
   assert(driver.chase>=45&&driver.chase<=65);
  }
  await f.gym.close();
  assert(f.backup().players.every(p=>p.runner.splits.length===3));
+});
+
+test('short obstacles recur, the longer bridge stays unique, and the underwater route is unchanged',()=>{
+ const [canyon,dam,foundry]=STAGES;
+ const ropes=canyon.segments.filter(s=>s.kind==='ropes');
+ const bridge=canyon.segments.filter(s=>s.kind==='bridge');
+ const escapes=dam.segments.filter(s=>s.kind==='escape');
+ const underwater=dam.segments.filter(s=>s.kind==='swim');
+ const gears=foundry.segments.filter(s=>s.kind==='gears');
+ assert.deepEqual(ropes.map(s=>s.ropes.length),[5,7,8]);
+ assert.equal(bridge.length,1);
+ assert.equal(bridge[0].planks.length,52);
+ assert.equal(bridge[0].planks.filter(p=>p.kind==='steel').length,2);
+ assert.deepEqual(escapes.map(s=>s.ladders.length),[4,5,5]);
+ assert.equal(underwater.length,1);
+ assert.equal(underwater[0].waterEnd-underwater[0].waterStart,51*650);
+ assert.deepEqual(gears.map(s=>s.gears.length),[3,4,5]);
+
+ const savedSwimmer={...spawn(),stage:1,x:35685+950,y:201,section:'swim',sinking:true,oxygen:13,ground:null};
+ const swimmer=upgradeRunnerLayout(savedSwimmer,2);
+ assert.equal(swimmer.x-underwater[0].waterStart,950);
+ assert.equal(swimmer.y,201);
+ assert.equal(swimmer.oxygen,13);
+ assert.equal(swimmer.sinking,true);
+
+ const oldBridge={...spawn(),x:38800,y:351,section:'bridge',ground:null};
+ const runner=upgradeRunnerLayout(oldBridge,2);
+ const checkpoint=STAGES[0].checkpoints[bridge[0].firstCheckpoint];
+ assert.equal(runner.x,checkpoint.x);
+ assert.equal(runner.ground,checkpoint.platform);
+ assert.equal(runner.falls,oldBridge.falls);
 });
 
 test('shared ropes grab independently, release immediately and synchronize their movement state',()=>{

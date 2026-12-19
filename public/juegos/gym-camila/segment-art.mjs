@@ -258,14 +258,16 @@ export function makeGymSegmentArt(ctx,atlas){
    if(l.x>=left-20&&l.x<=left+width+20)ladder(l);
   }
   if(s.kind==='bridge'){
-   const start=s.begin+112,end=s.end-36;
-   const span=Array.from({length:11},(_,i)=>{
-    const u=i/10;return [start+(end-start)*u,BASE-27+Math.sin(u*Math.PI)*23];
-   });
-   stroke(ctx,span,4,'#4b2c20');stroke(ctx,span,1.7,'#ba8d55');
-   for(const [i,[x,y]] of span.entries()){
-    if(x<left-20||x>left+width+20||i%2)continue;
-    stroke(ctx,[[x,y-3],[x,BASE+Math.sin(i/10*Math.PI)*22]],3,'#825231');
+   const visible=s.planks.filter(p=>p.x+p.w>=left-160&&p.x<=left+width+160);
+   const span=visible.map(p=>[p.x+p.w/2,p.y-28-(p.bridge%2)*4]);
+   if(span.length>1){
+    stroke(ctx,span,4,'#4b2c20');stroke(ctx,span,1.7,'#ba8d55');
+   }
+   for(const p of visible){
+    if(p.bridge%2&&p.kind!=='steel')continue;
+    const x=p.x+p.w/2,y=p.y;
+    stroke(ctx,[[x,y-40],[x,y+2]],4,'#563522');
+    stroke(ctx,[[x-1,y-40],[x-1,y]],1,'#b28751');
    }
   }
  }

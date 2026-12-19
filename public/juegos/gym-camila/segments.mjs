@@ -14,7 +14,7 @@ const BASE=GYM_GROUND;
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 const wrap=(v,period)=>((v%period)+period)%period;
 
-export function addSegment(kind,x,put,addHazard,mark){
+export function addSegment(kind,x,put,addHazard,mark,{variant=0,layout=3}={}){
  const deck=(x,w,y=BASE,material='steel',options={})=>Object.assign(put(x,w,y,material),options);
  const entry=deck(x,280),begin=x+168;
  mark(entry,x+102);
@@ -29,30 +29,44 @@ export function addSegment(kind,x,put,addHazard,mark){
   }
  }
  if(kind==='ropes'){
-  s.ropes=Array.from({length:5},(_,i)=>({x:next+92+i*168,y:123,length:162,index:i}));
+  const count=[5,7,8][variant],spacing=[168,155,162][variant];
+  s.ropes=Array.from({length:count},(_,i)=>{
+   const height=variant?((i+variant)%3-1)*13:0;
+   return {x:next+92+i*spacing,y:123+height,length:162-height*.64,index:i};
+  });
   next=s.ropes.at(-1).x+108;
  }
  if(kind==='bridge'){
-  for(let i=0;i<12;i++){
-   deck(next+i*57,54,BASE+Math.sin(i/11*Math.PI)*22,'wood',{bridge:i,collapse:i%3===1});
+  const count=layout<3?12:52;
+  s.planks=[];
+  for(let i=0;i<count;i++){
+   const anchor=layout>=3&&(i===17||i===34);
+   const y=BASE+Math.sin(i/(layout<3?11:17)*Math.PI)*22;
+   const floor=deck(next,anchor?175:54,y,anchor?'steel':'wood',{
+    bridge:i,collapse:!anchor&&(i%3===1||layout>=3&&i>28&&i%13===0)
+   });
+   s.planks.push(floor);
+   if(anchor)mark(floor,floor.x+72);
+   next+=floor.w+3;
   }
-  next+=12*57;
  }
  if(kind==='escape'){
   s.ladders=[];s.ladderDecks=[];
-  for(let i=0;i<4;i++){
+  const count=[4,5,5][variant],rise=[63,51,55][variant],transfer=[2,1,3][variant];
+  for(let i=0;i<count;i++){
    const left=next-88;
-   const bottom=i===0?BASE:BASE-63*i;
-   const top=bottom-63;
+   const bottom=BASE-rise*i;
+   const top=bottom-rise;
    s.ladders.push({x:left+51,bottom,top});
    s.ladderDecks.push(deck(left-12,213,top,'concrete',{escapeDeck:true}).id);
    if(i===1)deck(left+11,87,top-49,'steel',{bridge:3,collapse:true});
-   if(i===2)deck(left+214,106,top+5,'steel',{motion:{type:'slide',radius:60,speed:1.1,phase:.6}});
-   next=left+(i===2?396:236);
+   if(i===transfer)deck(left+214,106,top+5,'steel',{motion:{type:'slide',radius:60,speed:1.1+variant*.08,phase:.6+variant}});
+   next=left+(i===transfer?396:236);
   }
-  s.upper=deck(next-88,258,BASE-252,'concrete');
-  deck(next+202,202,BASE-164,'concrete');
-  deck(next+437,202,BASE-82,'concrete');
+  const summit=BASE-count*rise;
+  s.upper=deck(next-88,258,summit,'concrete');
+  deck(next+202,202,Math.round((BASE+summit*2)/3)+4,'concrete');
+  deck(next+437,202,Math.round((BASE*2+summit)/3)+2,'concrete');
   next+=662;
  }
  if(kind==='swim'){
@@ -64,9 +78,13 @@ export function addSegment(kind,x,put,addHazard,mark){
   next=s.waterEnd;
  }
  if(kind==='gears'){
-  s.gears=Array.from({length:3},(_,i)=>({x:next+148+i*221,y:[340,310,340][i],radius:[79,88,79][i],speed:[1,-.83,1.16][i]}));
+  const count=3+variant,spacing=[221,211,215][variant];
+  s.gears=Array.from({length:count},(_,i)=>({
+   x:next+148+i*spacing,y:[340,310,340,324,343][i],radius:[79,88,79,84,77][i],
+   speed:[1,-.83,1.16,-1.02,.88][i]*(variant===2?-1:1)
+  }));
   for(const [i,gear] of s.gears.entries())for(let n=0;n<3;n++){
-   deck(gear.x-48,96,gear.y,'steel',{motion:{type:'gear',radius:gear.radius,speed:gear.speed,phase:n*Math.PI*2/3+i*.53}});
+   deck(gear.x-48,96,gear.y,'steel',{motion:{type:'gear',index:i,radius:gear.radius,speed:gear.speed,phase:n*Math.PI*2/3+i*.53+variant*.48}});
   }
   next=s.gears.at(-1).x+105;
  }

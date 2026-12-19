@@ -56,13 +56,19 @@ export const TERRAIN_PROFILES=Object.freeze({
 const timedBarrier=kind=>kind==='gate'||kind==='press';
 const isBarrier=kind=>kind==='gantry'||timedBarrier(kind);
 const STANDING_HEIGHT=55,DUCK_HEIGHT=26;
-const specialSections=[
+const previousSections=[
  {3:'chase',8:'bridge',12:'ropes'},
  {4:'escape',11:'swim'},
  {5:'gears',12:'cart'}
 ];
+const recurringSections=[
+ {1:['ropes',0],3:['chase',0],7:['ropes',1],8:['bridge',0],12:['ropes',2]},
+ {1:['escape',0],4:['escape',1],11:['swim',0],14:['escape',2]},
+ {2:['gears',0],5:['gears',1],12:['cart',0],14:['gears',2]}
+];
+export const COURSE_LAYOUT=3;
 
-function buildStage([id,title,description,accent,sequence],stage){
+function buildStage([id,title,description,accent,sequence],stage,layout=COURSE_LAYOUT){
  const terrain=[],hazards=[],checkpoints=[],segments=[],hazardsByPlatform=new Map();
  const originalTerrain=[],originalCheckpoints=[],inserts=[];
  const put=(x,w,y,kind,amplitude=0,belt=0,profile=null)=>{
@@ -115,10 +121,11 @@ function buildStage([id,title,description,accent,sequence],stage){
   originalCheckpoints.push(checkpoints.length);
   mark(deck,deck.x+86);
   x+=deck.w+88;
-  const special=specialSections[stage][sector];
+  const special=layout===2?(previousSections[stage][sector]&&[previousSections[stage][sector],0]):recurringSections[stage][sector];
   if(special){
-   const added=addSegment(special,x,put,addHazard,mark);
-   segments.push(added.segment);
+   const [kind,variant]=special,firstCheckpoint=checkpoints.length;
+   const added=addSegment(kind,x,put,addHazard,mark,{variant,layout});
+   segments.push({...added.segment,sector,start:x,next:added.next,firstCheckpoint,lastCheckpoint:checkpoints.length-1});
    const addedLength=added.next-x;
    inserts.push({legacyStart:x-extension,addedLength});
    extension+=addedLength;
@@ -137,10 +144,9 @@ function buildStage([id,title,description,accent,sequence],stage){
   originalTerrain,originalCheckpoints,inserts,finish:end.x+290,length:end.x+end.w};
 }
 
-export const STAGES=stages.map(buildStage);
+export const STAGES=stages.map((stage,index)=>buildStage(stage,index));
 export const TOTAL_DISTANCE=STAGES.reduce((n,s)=>n+s.finish-96,0);
 export const START_DELAY=5;
-export const COURSE_LAYOUT=2;
 const offsets=STAGES.map((_,i)=>STAGES.slice(0,i).reduce((n,s)=>n+s.finish-96,0));
 export const platformX=(p,time)=>p.motion?p.x+Math.cos(time*p.motion.speed+p.motion.phase)*p.motion.radius:p.x;
 export const atHeight=(p,time)=>p.motion?.type==='gear'?p.y+Math.sin(time*p.motion.speed+p.motion.phase)*p.motion.radius:
@@ -186,8 +192,38 @@ export function readSegmentFrame(frame){
  return state;
 }
 export const spawn=()=>({stage:0,x:96,y:BASE,vx:0,vy:0,ground:0,face:1,checkpoint:-1,falls:0,recovery:0,coyote:0,buffer:0,duck:false,finishedAt:null,splits:[],...resetSegment()});
-export function upgradeRunnerLayout(r){
+let previousStages;
+export function upgradeRunnerLayout(r,layout=1){
  const level=STAGES[r.stage];
+ if(layout===2){
+  previousStages??=stages.map((stage,index)=>buildStage(stage,index,2));
+  const old=previousStages[r.stage];
+  const before=old.segments.find(s=>r.x>=s.start&&r.x<s.next);
+  const after=before&&level.segments.find(s=>s.sector===before.sector);
+  const isRebuilt=before&&before.kind!=='swim'&&before.kind!=='chase'&&before.kind!=='cart';
+  const exitX=before&&old.terrain[before.exit].x;
+  if(isRebuilt&&r.x>=before.begin&&r.x<exitX&&r.ground!==before.exit){
+   const checkpoint=after.firstCheckpoint,point=level.checkpoints[checkpoint];
+   return {...r,...resetSegment(),x:point.x,y:point.y,ground:point.platform,checkpoint,vx:0,vy:0,coyote:0,buffer:0,duck:false};
+  }
+  const newId=(needle,oldList,newList,first,last)=>{
+   const regular=oldList.indexOf(needle);
+   if(regular>=0)return newList[regular];
+   const source=old.segments.find(s=>needle>=s[first]&&needle<=s[last]);
+   if(!source)return needle;
+   const target=level.segments.find(s=>s.sector===source.sector);
+   if(needle===source[last])return target[last];
+   return target[first]+(needle-source[first]);
+  };
+  const at=before?r.x-exitX:0;
+  const toOriginal=(x,items)=>x-items.reduce((distance,s)=>distance+(x>=s.next?s.next-s.start:0),0);
+  const original=toOriginal(r.x,old.segments);
+  const x=after?(at>=0||r.ground===before.exit?level.terrain[after.exit].x+at:after.start+r.x-before.start):
+   original+level.inserts.reduce((shift,s)=>shift+(original>=s.legacyStart?s.addedLength:0),0);
+  return {...r,x,
+   ground:r.ground===null?null:newId(r.ground,old.originalTerrain,level.originalTerrain,'entry','exit'),
+   checkpoint:newId(r.checkpoint,old.originalCheckpoints,level.originalCheckpoints,'firstCheckpoint','lastCheckpoint')};
+ }
  const shift=level.inserts.reduce((total,segment)=>total+(r.x>=segment.legacyStart?segment.addedLength:0),0);
  return {...r,...resetSegment(),x:r.x+shift,
   ground:r.ground===null?null:level.originalTerrain[r.ground]??null,
@@ -263,7 +299,7 @@ function ropeMotion(p,s,input,time,dt){
 
 function climb(p,s,input,dt){
  const ladder=s.ladders.find(l=>Math.abs(p.x-l.x)<23&&p.y>=l.top-4&&p.y<=l.bottom+7);
- if(!ladder||input.jump||!p.climbing&&input.vertical!==-1){
+ if(!ladder||input.jump||input.dir&&!input.vertical||!p.climbing&&input.vertical!==-1){
   p.climbing=false;
   return false;
  }
@@ -385,6 +421,7 @@ export function botInput(p,time,index){
   return {dir:1,jump:platform?.id===section.entry&&platform.x+platform.w-p.x<20};
  }
  if(section?.kind==='escape'&&!p.escaped){
+  if(p.climbing)return {dir:0,vertical:-1};
   const ladder=section.ladders.find(l=>p.y>l.top+1&&p.y<=l.bottom+8);
   if(ladder&&Math.abs(p.x-ladder.x)<20)return {dir:0,vertical:-1};
   if(ladder&&p.x>ladder.x+20&&p.x<ladder.x+34)return {dir:-1,vertical:-1};
@@ -426,7 +463,7 @@ export function botInput(p,time,index){
 }
 
 function gearInput(p,time,level,s,platform){
- const target=platform.motion?.type==='gear'?Math.round((platform.x+48-s.gears[0].x)/221)+1:0;
+ const target=platform.motion?.type==='gear'?platform.motion.index+1:0;
  const gap=platformX(platform,time)+platform.w-p.x;
  if(gap>29)return {dir:1};
  const wait={dir:0};
@@ -437,7 +474,7 @@ function gearInput(p,time,level,s,platform){
    if(trial.falls!==p.falls)break;
    if(trial.ground!==null&&f>2){
     const deck=level.terrain[trial.ground];
-    const reached=deck.id===s.exit?s.gears.length:deck.motion?.type==='gear'?Math.round((deck.x+48-s.gears[0].x)/221):-1;
+    const reached=deck.id===s.exit?s.gears.length:deck.motion?.type==='gear'?deck.motion.index:-1;
     if(reached>=target)return {dir,jump:true};
     break;
    }

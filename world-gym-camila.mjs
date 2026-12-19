@@ -15,7 +15,9 @@ export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audi
   if(row){
    const saved=JSON.parse(row.state);
    game={...empty(),...saved,layout:COURSE_LAYOUT};
-   if(!saved.layout&&game.phase==='playing')game.players=game.players.map(p=>({...p,runner:upgradeRunnerLayout(p.runner)}));
+   if((saved.layout??1)<COURSE_LAYOUT&&game.phase==='playing'){
+    game.players=game.players.map(p=>({...p,runner:upgradeRunnerLayout(p.runner,saved.layout)}));
+   }
    durableAt=game.time;
   }
   lastTick=now();
