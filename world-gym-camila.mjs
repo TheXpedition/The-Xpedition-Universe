@@ -1,12 +1,12 @@
 import {randomUUID} from 'node:crypto';
 import {worldCharacter} from './public/juegos/world-characters.mjs';
-import {COURSE_LAYOUT,GYM_CAST,START_DELAY,STEP,botInput,resumeRunner,segmentFrame,spawn,standings,stepRunner,STAGES,upgradeRunnerLayout} from './public/juegos/gym-camila/course.mjs';
+import {COURSE_LAYOUT,GYM_CAST,GUIDE_SECONDS,START_DELAY,STEP,botInput,resumeRunner,segmentFrame,spawn,standings,stepRunner,STAGES,upgradeRunnerLayout} from './public/juegos/gym-camila/course.mjs';
 
 const storeKey='gym-camila';
 const activePhases=new Set(['lobby','playing','finished']);
 const staffActions=new Set(['open','fillUsers','fillBots','removeBots','remove','start','cancel','pause','resume','announce']);
 const when=(condition,message)=>{if(!condition)throw Error(message);};
-const empty=()=>({id:null,phase:'closed',revision:0,time:0,paused:false,players:[],messages:[],layout:COURSE_LAYOUT});
+const empty=()=>({id:null,phase:'closed',revision:0,time:0,paused:false,players:[],messages:[],manualEntry:[],layout:COURSE_LAYOUT});
 const quiet={dir:0,jump:false};
 
 export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audience.forEach(c=>send(c,packet)),canDirect,canPlay,beforeStart,onOpen,onSpeech,now=Date.now,autoTick=true}){
@@ -15,6 +15,7 @@ export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audi
   if(row){
    const saved=JSON.parse(row.state);
    game={...empty(),...saved,layout:COURSE_LAYOUT};
+   if(game.phase==='lobby')for(const player of game.players)player.ready=true;
    if((saved.layout??1)<COURSE_LAYOUT&&game.phase==='playing'){
     game.players=game.players.map(p=>({...p,runner:upgradeRunnerLayout(p.runner,saved.layout)}));
    }
@@ -28,7 +29,7 @@ export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audi
  const isRacer=id=>!!racerFor(id);
  const engaged=id=>game.phase==='playing'&&isRacer(id);
  function view(c,online=readyPeers()){
-  const {players,messages,...state}=game;
+  const {players,messages,manualEntry,...state}=game;
   const self=c.user.id;
   return {type:'gym-state',game:{...state,self,staff:c.gymStaff,canJoin:game.phase==='lobby'&&c.gymEligible&&!c.gymWatching,characterId:c.characterId,
    watching:activePhases.has(game.phase)&&!isRacer(self)&&(c.gymWatching||game.phase!=='lobby'),capacity:GYM_CAST.length,messages,
@@ -120,7 +121,18 @@ export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audi
  },3000):null;
  probe?.unref?.();
  const eligible=c=>!c.gymStaff&&GYM_CAST.includes(c.characterId)&&canPlay(c.user,c.characterId);
- const add=(id,characterId,bot,ready)=>({id,characterId,name:worldCharacter(characterId).name,bot,ready,slot:0,runner:spawn()});
+ const add=(id,characterId,bot)=>({id,characterId,name:worldCharacter(characterId).name,bot,ready:true,slot:0,runner:spawn()});
+ function joinLobby(state,c){
+  if(state.players.some(p=>!p.bot&&(p.id===c.user.id||p.characterId===c.characterId)))return false;
+  const slot=state.players.findIndex(p=>p.bot&&p.characterId===c.characterId);
+  const player=add(c.user.id,c.characterId,false);
+  if(slot<0)state.players.push(player);else state.players[slot]=player;
+  return true;
+ }
+ function automaticEntry(state,c){
+  return c.gymEligible&&!c.gymWatching&&!state.manualEntry.includes(c.user.id)&&joinLobby(state,c);
+ }
+
 
  async function act(c,m){
   await initialization;
@@ -134,6 +146,13 @@ export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audi
     c.ws.on?.('pong',()=>{c.gymMissedPongs=0;});
    }
    c.gymSubscribed=true;
+   if(game.phase==='lobby'){
+    const next=structuredClone(game);
+    if(automaticEntry(next,c)){
+     next.revision++;
+     await save(next);game=next;
+    }
+   }
    const racer=racerFor(self);
    if(racer&&game.phase==='playing')resumeRunner(racer.runner,game.time);
    if(racer&&(game.phase==='lobby'||game.phase==='playing'))publish();else send(c,view(c));
@@ -164,8 +183,11 @@ export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audi
   if(a==='open'){
    when(['closed','finished','cancelled'].includes(game.phase),'Ya hay una partida abierta.');
    const next={...empty(),id:randomUUID(),phase:'lobby',revision:game.revision+1};
+   for(const peer of subscribed()){
+    peer.gymWatching=false;
+    automaticEntry(next,peer);
+   }
    await save(next);game=next;input.clear();
-   for(const peer of subscribed())peer.gymWatching=false;
    publish();onOpen?.();return;
   }
   if(a==='pause'||a==='resume'){
@@ -181,34 +203,36 @@ export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audi
   when(game.phase==='lobby','La inscripción está cerrada.');
   const next=structuredClone(game);
   if(a==='join'){
-   when(await eligible(c)&&!mine&&!next.players.some(p=>p.characterId===c.characterId),'Tu personaje debe estar activo y su plaza libre.');
-   next.players.push(add(self,c.characterId,false,false));c.gymWatching=false;
+   when(await eligible(c)&&!mine&&joinLobby(next,c),'Tu personaje debe estar activo y su plaza libre.');
+   next.manualEntry=next.manualEntry.filter(id=>id!==self);c.gymWatching=false;
   }else if(a==='ready'){
    when(mine,'Primero entra al lobby.');
-   next.players.find(p=>p.id===self).ready=m.ready===true;
   }else if(a==='leave'){
    when(mine,'Primero entra al lobby.');
    next.players=next.players.filter(p=>p.id!==self);
+   next.manualEntry.push(self);
   }else if(a==='fillUsers'){
    for(const participant of subscribed()){
-    if(participant.gymWatching||!await eligible(participant))continue;
-    if(next.players.some(p=>!p.bot&&(p.id===participant.user.id||p.characterId===participant.characterId)))continue;
-    next.players=next.players.filter(p=>p.characterId!==participant.characterId);
-    next.players.push(add(participant.user.id,participant.characterId,false,true));
+    participant.gymEligible=!!await eligible(participant);
+    automaticEntry(next,participant);
    }
   }else if(a==='fillBots'){
-   for(const id of GYM_CAST)if(!next.players.some(p=>p.characterId===id))next.players.push(add('bot-'+id,id,true,true));
+   for(const id of GYM_CAST)if(!next.players.some(p=>p.characterId===id))next.players.push(add('bot-'+id,id,true));
   }else if(a==='removeBots')next.players=next.players.filter(p=>!p.bot);
-  else if(a==='remove')next.players=next.players.filter(p=>p.id!==m.target);
+  else if(a==='remove'){
+   const target=next.players.find(p=>p.id===m.target);
+   if(target&&!target.bot)next.manualEntry.push(target.id);
+   next.players=next.players.filter(p=>p.id!==m.target);
+  }
   else if(a==='start'){
-   when(next.players.length>=2,'Se necesitan al menos dos participantes.');
+   when(next.players.length===GYM_CAST.length,'Completa las '+GYM_CAST.length+' plazas antes de iniciar.');
    const online=readyPeers();
    for(const p of next.players)if(!p.bot){
     const peer=online.get(p.id);
     when(p.ready&&peer&&peer.characterId===p.characterId&&await eligible(peer),'Todos los participantes deben estar conectados y listos.');
    }
    await beforeStart(next.players);
-   next.phase='playing';next.time=-START_DELAY;
+   next.phase='playing';next.time=-(GUIDE_SECONDS+START_DELAY);
    next.players.forEach((p,i)=>{p.runner=spawn();p.slot=i;});
   }else throw Error('Acción desconocida.');
   if(closing)return;
@@ -219,7 +243,7 @@ export function createGymCamila({db,peers,send,sendFrame=(audience,packet)=>audi
  }
  function motion(c,m){
   const id=c.user.id;
-  if(!c.gymSubscribed||!engaged(id)||m.gameId!==game.id||game.paused||![-1,0,1].includes(m.dir)||!Number.isSafeInteger(m.seq))return;
+  if(!c.gymSubscribed||!engaged(id)||m.gameId!==game.id||game.paused||game.time < -START_DELAY||![-1,0,1].includes(m.dir)||!Number.isSafeInteger(m.seq))return;
   const previous=input.get(id),timestamp=now();
   if(m.seq<=(c.gymInputSeq??0)||m.seq<1)return;
   c.gymInputSeq=m.seq;

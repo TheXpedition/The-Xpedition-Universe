@@ -147,6 +147,7 @@ function buildStage([id,title,description,accent,sequence],stage,layout=COURSE_L
 export const STAGES=stages.map((stage,index)=>buildStage(stage,index));
 export const TOTAL_DISTANCE=STAGES.reduce((n,s)=>n+s.finish-96,0);
 export const START_DELAY=5;
+export const GUIDE_SECONDS=20;
 const offsets=STAGES.map((_,i)=>STAGES.slice(0,i).reduce((n,s)=>n+s.finish-96,0));
 export const platformX=(p,time)=>p.motion?p.x+Math.cos(time*p.motion.speed+p.motion.phase)*p.motion.radius:p.x;
 export const atHeight=(p,time)=>p.motion?.type==='gear'?p.y+Math.sin(time*p.motion.speed+p.motion.phase)*p.motion.radius:

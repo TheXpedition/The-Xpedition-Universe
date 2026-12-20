@@ -3,7 +3,7 @@ import {worldIcon} from '../world-icons.mjs';
 import {LoopingMusic} from '../world-music.mjs';
 import {mountMariaVoice} from '../world-maria-voice-ui.mjs';
 import {bindWorldTouch} from '../world-touch.mjs';
-import {STAGES,STEP,readSegmentFrame,spawn,standings,stepRunner,timeLabel,totalProgress} from './course.mjs';
+import {GUIDE_SECONDS,START_DELAY,STAGES,STEP,readSegmentFrame,spawn,standings,stepRunner,timeLabel,totalProgress} from './course.mjs';
 import {OXYGEN,SECTION_DETAILS} from './segments.mjs';
 import {createGymScene} from './scene.mjs';
 
@@ -130,21 +130,21 @@ function renderMenus(){
  const actions=[];
  if(staff&&['closed','cancelled','finished'].includes(phase))actions.push(['open','ABRIR LOBBY',false,{},true]);
  if(!staff&&open){
-  if(mine)actions.push(['ready',mine.ready?'CANCELAR LISTO':'ESTOY LISTO',false,{ready:!mine.ready},true],['leave','SALIR DEL LOBBY']);
+  if(mine)actions.push(['leave','SALIR DEL LOBBY']);
   else{
-   if(canJoin&&!players.some(p=>p.characterId===game.characterId))actions.push(['join','ENTRAR AL LOBBY',false,{},true]);
+   if(canJoin&&!players.some(p=>!p.bot&&p.characterId===game.characterId))actions.push(['join','ENTRAR AL LOBBY',false,{},true]);
    if(!watching)actions.push(['visit','ENTRAR COMO ESPECTADOR']);
   }
  }
  controls('actions',actions);
  controls('lobby-controls',staff&&open?[
   ['fillUsers','Completar con usuarios'],['fillBots','Completar con bots'],['removeBots','Retirar bots',!players.some(p=>p.bot)],
-  ['start','Iniciar Gym Camila',players.length<2||players.some(p=>!p.ready||!p.connected),{},true]
+  ['start','Iniciar Gym Camila',players.length<capacity||players.some(p=>!p.ready||!p.connected),{},true]
  ]:[]);
  controls('staff-actions',!staff?[]:open?[['cancel','Cerrar lobby']]:phase==='playing'?[
   [game.paused?'resume':'pause',game.paused?'Reanudar reto':'Pausar reto',false,{},true],['cancel','Cancelar reto']
  ]:[['open','Abrir lobby',false,{},true]]);
- $('lobby-note').textContent=open?(staff?'Prepara las plazas e inicia cuando estén listos.':mine?'Confirma cuando estés listo.':watching?'Estás como espectador.':canJoin?'Hay una plaza por personaje.':'Puedes acompañar la carrera como espectador.'):'El lobby está cerrado hasta que Dirección lo abra.';
+ $('lobby-note').textContent=open?(staff?'Completa las plazas e inicia cuando estén conectados.':mine?'Estás listo. Espera a que Dirección inicie.':watching?'Estás como espectador.':canJoin?'Hay una plaza por personaje.':'Puedes acompañar la carrera como espectador.'):'El lobby está cerrado hasta que Dirección lo abra.';
  $('seats').replaceChildren(players.length+' ',el('small','/ '+capacity));
  const slots=$('slots'),key=JSON.stringify([players,open,staff,self]);
  if(slots.dataset.key!==key){
@@ -162,18 +162,35 @@ function renderMenus(){
  $('staff').hidden=!staff;$('announce-form').hidden=!staff||!['lobby','playing','finished'].includes(phase);
  $('chat-button').hidden=!(mine||watching||staff&&open);
 }
+function updateCourseGuide(){
+ const seconds=game?.phase==='playing'?Math.min(GUIDE_SECONDS,Math.max(0,-(latest?.time??game.time)-START_DELAY)):0;
+ const guide=$('course-guide'),visible=seconds>.001,changed=guide.hidden===visible;
+ if(changed){
+  guide.hidden=!visible;
+  $('race').classList.toggle('show-guide',visible);
+ }
+ if(visible){
+  const clock=$('guide-clock'),text=timeLabel(Math.ceil(seconds-.001));
+  if(clock.textContent!==text){
+   clock.textContent=text;
+   guide.style.setProperty('--guide-left',String(seconds/GUIDE_SECONDS));
+  }
+ }
+ return changed;
+}
 function renderState(){
  if(!game)return;
- const playing=game.phase==='playing',done=game.phase==='finished',racing=canControl();
+ updateCourseGuide();
+ const playing=game.phase==='playing',done=game.phase==='finished',racing=canControl(),guide=!$('course-guide').hidden;
  document.body.classList.toggle('is-playing',playing);
  fullControl.hidden=!playing||!supportsFull();
- $('phase').textContent=game.paused?'En pausa':label[game.phase];
+ $('phase').textContent=game.paused?'En pausa':guide?'Cómo jugar':label[game.phase];
  $('lobby').hidden=playing||done;$('race').hidden=!playing;$('results').hidden=!done;
- $('progress').hidden=!playing;$('race-clock').hidden=!playing;
+ $('progress').hidden=!playing||guide;$('race-clock').hidden=!playing||guide;
  const activeRacer=game.players.some(p=>p.id===game.self&&!p.bot)&&latest?.mapped.get(game.self)?.finishedAt==null;
- $('spectator').hidden=!playing||activeRacer;
+ $('spectator').hidden=!playing||activeRacer||guide;
  $('touch-controls').hidden=!racing||game.paused;
- $('rotate-notice').setAttribute('aria-hidden',String(!playing||!mobilePortrait.matches));
+ $('rotate-notice').setAttribute('aria-hidden',String(!playing||guide||!mobilePortrait.matches));
  if(!racing)release();
  if(playing){
   const select=$('follow'),key=game.players.map(p=>p.id).join('|');
@@ -184,7 +201,7 @@ function renderState(){
   }
  }
  renderMenus();syncSound();
- if(playing&&!document.hidden&&!mobilePortrait.matches&&!frameRequest&&artUsable())frameRequest=requestAnimationFrame(draw);
+ if(playing&&!guide&&!document.hidden&&!mobilePortrait.matches&&!frameRequest&&artUsable())frameRequest=requestAnimationFrame(draw);
  if(done)renderResults();
 }
 function pushChat(message){
@@ -206,7 +223,7 @@ for(const a of ['chat','announce']){
 }
 $('cancel').onclose=()=>{if($('cancel').returnValue==='cancel')action('cancel');};
 
-function canControl(){return !mobilePortrait.matches&&connected&&!rejoining&&game?.phase==='playing'&&game.players.some(p=>!p.bot&&p.id===game.self)&&latest?.mapped.get(game.self)?.finishedAt==null;}
+function canControl(){return $('course-guide').hidden&&!mobilePortrait.matches&&connected&&!rejoining&&game?.phase==='playing'&&game.players.some(p=>!p.bot&&p.id===game.self)&&latest?.mapped.get(game.self)?.finishedAt==null;}
 const direction=()=>(Number(keys.has('right'))-Number(keys.has('left')))||touchX;
 const vertical=()=>(Number(keys.has('duck'))-Number(keys.has('up')))||touchY;
 const inputFrame=(jump=false)=>({dir:direction(),vertical:vertical(),duck:vertical()>0,jump});
@@ -277,6 +294,7 @@ function acceptFrame(packet){
   if(arrived||resumed)renderState();
  }
  else if(resumed)renderState();
+ if(updateCourseGuide())renderState();
  if(game.phase==='finished')renderResults();
 }
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -345,7 +363,7 @@ function raceHUD(clock,order,target){
 }
 function draw(timestamp){
  frameRequest=0;
- if(game?.phase!=='playing'||document.hidden||mobilePortrait.matches){previous=nextPaint=0;return;}
+ if(game?.phase!=='playing'||!$('course-guide').hidden||document.hidden||mobilePortrait.matches){previous=nextPaint=0;return;}
  if(timestamp+.7<nextPaint){frameRequest=requestAnimationFrame(draw);return;}
  nextPaint=nextPaint&&timestamp-nextPaint<PAINT_INTERVAL?nextPaint+PAINT_INTERVAL:timestamp+PAINT_INTERVAL;
  const dt=previous?Math.min(.08,(timestamp-previous)/1000):.016;previous=timestamp;

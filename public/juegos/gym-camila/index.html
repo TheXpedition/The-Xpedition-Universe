@@ -46,6 +46,46 @@
    </section>
   </section>
   <section id="race" aria-label="Carrera de Gym Camila" hidden>
+   <section id="course-guide" class="course-guide" aria-labelledby="course-guide-title" hidden>
+    <header class="course-guide-heading">
+     <div><h2 id="course-guide-title">Cómo jugar <em>Gym Camila</em></h2><p>Cruza las tres zonas en el menor tiempo. Si caes, vuelves a la última baliza y el reloj sigue.</p></div>
+     <div class="guide-timer"><small>La cuenta atrás empieza en</small><strong id="guide-clock">00:20</strong></div>
+    </header>
+    <div class="guide-meter" aria-hidden="true"><i></i></div>
+    <div class="guide-zones">
+     <article class="guide-zone">
+      <h3>El cañón</h3>
+      <div class="guide-photos">
+       <figure><img src="/juegos/gym-camila/art/guide/ropes.webp" alt="Corredor sobre una cuerda oscilante" decoding="async" fetchpriority="low"><figcaption>Cuerdas</figcaption></figure>
+       <figure><img src="/juegos/gym-camila/art/guide/bridge.webp" alt="Tablones que caen en el puente del cañón" decoding="async" fetchpriority="low"><figcaption>Puente</figcaption></figure>
+      </div>
+      <p>Huye de la roca. Salta los huecos del puente. Agárrate a una cuerda, toma impulso y pulsa salto para soltarte.</p>
+     </article>
+     <article class="guide-zone">
+      <h3>La inundación</h3>
+      <div class="guide-photos">
+       <figure><img src="/juegos/gym-camila/art/guide/escape.webp" alt="Escaleras y plataformas arriba del agua" decoding="async" fetchpriority="low"><figcaption>Escape vertical</figcaption></figure>
+       <figure><img src="/juegos/gym-camila/art/guide/swim.webp" alt="Nadador junto a una estación de oxígeno" decoding="async" fetchpriority="low"><figcaption>Túnel sumergido</figcaption></figure>
+      </div>
+      <p>Sube por las escaleras antes que el agua. Nada en cuatro direcciones y cruza las burbujas para recuperar oxígeno.</p>
+     </article>
+     <article class="guide-zone">
+      <h3>La fundición</h3>
+      <div class="guide-photos">
+       <figure><img src="/juegos/gym-camila/art/guide/gears.webp" alt="Engranajes con plataformas que giran" decoding="async" fetchpriority="low"><figcaption>Engranajes</figcaption></figure>
+       <figure><img src="/juegos/gym-camila/art/guide/cart.webp" alt="Vagoneta en una vía con obstáculos" decoding="async" fetchpriority="low"><figcaption>Vagonetas</figcaption></figure>
+      </div>
+      <p>Espera a que se acerquen las plataformas giratorias. En la vagoneta, salta los cortes y agáchate bajo las vigas.</p>
+     </article>
+    </div>
+    <div class="guide-controls" aria-label="Controles">
+     <span><kbd>←</kbd> <kbd>→</kbd> Mover</span>
+     <span><kbd>Espacio</kbd> Saltar</span>
+     <span><kbd>↓</kbd> Agacharse</span>
+     <span><kbd>↑</kbd> Subir</span>
+     <span class="guide-touch"><i aria-hidden="true"></i> Joystick <b aria-hidden="true">»</b> Salto <small>En horizontal. Arriba para subir, abajo para agacharte.</small></span>
+    </div>
+   </section>
    <img id="backdrop" alt="" aria-hidden="true" draggable="false">
    <canvas id="course" aria-label="Recorrido y personajes de la carrera"></canvas>
    <div id="race-label"><span></span><strong></strong><small></small></div>

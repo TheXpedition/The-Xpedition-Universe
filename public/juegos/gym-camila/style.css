@@ -216,3 +216,53 @@ body.is-playing footer button{background:var(--hud-panel);border-color:var(--hud
 @media (pointer:fine){
  body.is-playing #touch-controls:has(#world-joystick){display:none!important}
 }
+
+.show-guide>#course,.show-guide>#backdrop,.show-guide>#race-label,.show-guide>.leaderboard,.show-guide>#race-message,.show-guide>#rotate-notice{visibility:hidden}
+.course-guide{position:absolute;z-index:7;inset:0;overflow:auto;overscroll-behavior:contain;padding:clamp(10px,2.4vw,34px);display:flex;flex-direction:column;justify-content:safe center;gap:clamp(8px,1.6vw,22px);background:radial-gradient(ellipse at 14% 0%,#583221,#20171a 62%);color:var(--race-ink);font-family:system-ui,sans-serif;touch-action:pan-y;--guide-left:1}
+.course-guide[hidden]{display:none}
+.course-guide-heading,.guide-zones,.guide-controls,.guide-meter{width:min(1250px,100%);margin-inline:auto}
+.course-guide-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.course-guide h2,.course-guide h3,.guide-timer strong{font-family:'World Condensed','Barlow Condensed',Impact,sans-serif;font-weight:700}
+.course-guide h2{margin:0;font-size:clamp(25px,4.8vw,58px);line-height:.98;text-transform:uppercase}
+.course-guide h2 em{font-style:normal;color:var(--race-gold)}
+.course-guide p{margin:6px 0 0;color:#f0d7bd;line-height:1.34;font-size:clamp(11px,1.22vw,16px)}
+.guide-timer{display:grid;gap:1px;flex:none;padding:5px 11px;border:1px solid #c38e5c;border-radius:5px;background:#1a1315;text-align:center}
+.guide-timer small{font-size:clamp(9px,1vw,12px);color:#f0c99b}
+.guide-timer strong{font-size:clamp(22px,4vw,42px);font-variant-numeric:tabular-nums;line-height:1;color:#ffd39c}
+.guide-meter{height:3px;background:#81553b55}
+.guide-meter i{display:block;height:100%;width:100%;background:#efa857;transform:scaleX(var(--guide-left));transform-origin:left;transition:transform .65s linear}
+.guide-zones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(5px,1.3vw,16px)}
+.guide-zone{min-width:0;padding:clamp(5px,1vw,13px);border:1px solid #a471496e;border-radius:6px;background:#161014c7}
+.guide-zone h3{margin:0 0 6px;text-transform:uppercase;color:#ffd49e;font-size:clamp(17px,2.6vw,32px);line-height:1.05}
+.guide-photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.guide-photos figure{position:relative;min-width:0;margin:0;overflow:hidden;border-radius:3px;background:#291b20;aspect-ratio:1.12}
+.guide-photos img{display:block;width:100%;height:100%;object-fit:cover}
+.guide-photos figcaption{position:absolute;inset:auto 0 0;padding:4px;color:#fff3df;background:linear-gradient(transparent,#1a1315 38%);font-size:clamp(9px,1vw,12px);font-weight:700}
+.guide-controls{display:flex;align-items:center;gap:clamp(6px,2vw,23px);flex-wrap:wrap;font-size:clamp(11px,1.1vw,14px)}
+.guide-controls span{display:inline-flex;align-items:center;gap:4px}
+.guide-controls kbd,.guide-touch b{min-width:19px;padding:2px 4px;border:1px solid #a47149;border-bottom-width:2px;border-radius:3px;text-align:center;color:#ffe6c9;background:#2c1e20;font:inherit;font-weight:700}
+.guide-touch i{position:relative;display:inline-block;border:1px solid #b77e4c;border-radius:50%;width:19px;height:19px}
+.guide-touch i::after{content:'';position:absolute;inset:4px;border-radius:50%;background:#b77e4c}
+.guide-touch small{color:#e5bc8e;font-size:10px}
+.guide-controls .guide-touch{margin-inline-start:auto}
+@media(max-height:520px) and (orientation:landscape){
+ .course-guide{gap:7px;padding:7px 10px}
+ .course-guide-heading p{margin-top:3px}
+ .guide-zone{padding:5px}
+ .guide-zone h3{margin-bottom:4px}
+ .guide-photos figure{aspect-ratio:1.9}
+ .guide-zone p{font-size:11px;margin-top:4px}
+}
+@media(orientation:portrait) and (max-width:650px){
+ .course-guide{justify-content:flex-start}
+ .guide-zones{grid-template-columns:1fr}
+ .guide-zone h3{font-size:20px}
+ .guide-photos figure{aspect-ratio:2.3}
+ .guide-controls .guide-touch{margin-inline-start:0}
+}
+@media(prefers-reduced-motion:reduce){.guide-meter i{transition:none}}
+
+@media(any-pointer:coarse){
+ .guide-controls>span:not(.guide-touch){display:none}
+ .guide-controls .guide-touch{margin-inline-start:0}
+}

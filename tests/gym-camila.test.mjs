@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {createGymCamila} from '../world-gym-camila.mjs';
-import {GYM_CAST,STAGES,atHeight,beltBounds,botInput,hazardPosition,platformX,readSegmentFrame,resumeRunner,segmentFrame,surfaceHeight,STEP,spawn,stepRunner,upgradeRunnerLayout} from '../public/juegos/gym-camila/course.mjs';
+import {GYM_CAST,GUIDE_SECONDS,START_DELAY,STAGES,atHeight,beltBounds,botInput,hazardPosition,platformX,readSegmentFrame,resumeRunner,segmentFrame,surfaceHeight,STEP,spawn,stepRunner,upgradeRunnerLayout} from '../public/juegos/gym-camila/course.mjs';
 import {boulderAt,bridgeGone,OXYGEN,ropeEnd,segmentAt,swimCell} from '../public/juegos/gym-camila/segments.mjs';
 import {WORLD_CHALLENGE_CARDS} from '../public/juegos/world-challenge-cards.mjs';
 import {GYM_ATLAS,GYM_MOTIONS,runnerMotion} from '../public/juegos/gym-camila/motion.mjs';
@@ -35,13 +35,13 @@ test('the common lobby is staff-only, excludes Leandro and fills bots only by re
  const [staff,a,viewer]=await Promise.all([f.connect('staff',null),f.connect('player','alice'),f.connect('viewer','leandro')]);
  assert.equal(WORLD_CHALLENGE_CARDS.find(c=>c.id==='gym-camila').lobby,'/juegos/gym-camila/');
  await f.act(a,'open');assert.match(f.errors.get('player'),/staff/);
- await f.act(staff,'open');assert.equal(f.views.get('player').players.length,0);
+ await f.act(staff,'open');assert.deepEqual(f.views.get('player').players.map(p=>[p.id,p.ready]),[['player',true]]);
  assert.equal(f.views.get('viewer').canJoin,false);
  await f.act(viewer,'join');assert.match(f.errors.get('viewer'),/activo/);
  await f.act(staff,'fillBots');assert.deepEqual(f.views.get('staff').players.map(p=>p.characterId),GYM_CAST);
  await f.act(staff,'fillUsers');assert.equal(f.views.get('staff').players.filter(p=>!p.bot).length,1);
  await f.act(staff,'removeBots');assert.deepEqual(f.views.get('staff').players.map(p=>p.id),['player']);
- await f.act(staff,'start');assert.match(f.errors.get('staff'),/dos participantes/);
+ await f.act(staff,'start');assert.match(f.errors.get('staff'),/13 plazas/);
  await f.act(staff,'fillBots');await f.act(staff,'start');assert.equal(f.views.get('staff').phase,'playing');
  assert.equal(f.views.get('viewer').watching,true);
  await f.act(staff,'pause');const frozen=f.frames.get('staff').time;
@@ -52,17 +52,42 @@ test('the common lobby is staff-only, excludes Leandro and fills bots only by re
  await f.act(staff,'cancel');assert.equal(f.views.get('player').phase,'cancelled');
 });
 
+test('joining an open lobby is automatic, leaving is respected, and the guide precedes the race clock',async t=>{
+ const f=setup();t.after(()=>f.gym.close());
+ const staff=await f.connect('staff',null);
+ await f.act(staff,'open');
+ const racer=await f.connect('racer','alice');
+ assert.equal(f.views.get('racer').players[0].ready,true);
+ await f.act(racer,'leave');
+ f.gym.disconnect(racer);
+ const back=await f.connect('racer','alice');
+ assert.equal(f.views.get('racer').players.length,0);
+ await f.act(back,'join');
+ assert.equal(f.views.get('racer').players[0].ready,true);
+ await f.act(staff,'fillBots');await f.act(staff,'start');
+ assert.equal(f.frames.get('staff').time,-25);
+ f.act(back,'motion',{dir:1,jump:true,seq:1});
+ for(let i=0;i<GUIDE_SECONDS/STEP;i++)f.tick();
+ const end=f.frames.get('staff');
+ assert(Math.abs(end.time+START_DELAY)<.001);
+ assert.deepEqual(end.players.find(p=>p[0]==='racer').slice(1,4),[0,96,337]);
+ for(let i=0;i<(START_DELAY+1)/STEP;i++)f.tick();
+ assert(Math.abs(f.frames.get('staff').time-1)<.001);
+ assert.deepEqual(f.frames.get('staff').players.find(p=>p[0]==='racer').slice(1,4),[0,96,337]);
+});
+
 test('13 participant sessions race from the same start to the same finish and persist their complete times',async t=>{
  const f=setup();t.after(()=>f.gym.close());
  const staff=await f.connect('staff',null);
  const racers=await Promise.all(GYM_CAST.map(id=>f.connect(id,id)));
- await f.act(staff,'open');await f.act(staff,'fillUsers');await f.act(staff,'start');
+ await f.act(staff,'open');await f.act(staff,'start');
  const roster=f.views.get('staff').players;
  assert.equal(roster.length,13);assert(roster.every(p=>!p.bot));
  assert(f.frames.get('staff').players.every(p=>p[1]===0&&p[2]===96&&p[3]===337));
  const drivers=roster.map(p=>({peer:racers.find(c=>c.user.id===p.id),runner:spawn(),sections:new Set(),swim:0,chase:0}));
- let raceTime=-5;
- for(let frame=1;frame<=30*1270&&f.views.get('staff').phase==='playing';frame++){
+ assert.equal(f.frames.get('staff').time,-(GUIDE_SECONDS+START_DELAY));
+ let raceTime=-(GUIDE_SECONDS+START_DELAY);
+ for(let frame=1;frame<=30*1300&&f.views.get('staff').phase==='playing';frame++){
   raceTime+=STEP;
   drivers.forEach((driver,i)=>{
    const {peer,runner,sections}=driver;
@@ -139,11 +164,11 @@ test('a disconnect parks only the runner, restores the same race, and cannot car
  const [staff,player,other]=await Promise.all([f.connect('staff',null),f.connect('andromeda','andromeda'),f.connect('ivy','ivy')]);
  const row=(frames,id)=>frames.get('staff').players.find(r=>r[0]===id);
  async function start(){
-  await f.act(staff,'open');await f.act(staff,'fillUsers');await f.act(staff,'start');
+  await f.act(staff,'open');await f.act(staff,'fillBots');await f.act(staff,'start');
  }
  await start();
  const id=f.views.get('staff').id;
- for(let frame=0;frame<174;frame++)f.tick();
+ for(let frame=0;frame<174+GUIDE_SECONDS/STEP;frame++)f.tick();
  for(let seq=1;seq<=17;seq++){f.act(player,'motion',{dir:1,seq});f.tick();}
  f.act(player,'motion',{dir:1,jump:true,seq:18});
  for(let frame=0;frame<4;frame++)f.tick();
@@ -171,10 +196,10 @@ test('a disconnect parks only the runner, restores the same race, and cannot car
  await restored.act(restoredStaff,'cancel');
  await restored.act(restoredStaff,'open');
  await restored.connect('ivy','ivy');
- await restored.act(restoredStaff,'fillUsers');await restored.act(restoredStaff,'start');
+ await restored.act(restoredStaff,'fillBots');await restored.act(restoredStaff,'start');
  assert.notEqual(restored.views.get('andromeda').id,id);
  restored.act(restoredPlayer,'motion',{gameId:id,dir:1,jump:true,seq:1});
- for(let frame=0;frame<190;frame++)restored.tick();
+ for(let frame=0;frame<190+GUIDE_SECONDS/STEP;frame++)restored.tick();
  assert.equal(row(restored.frames,'andromeda')[2],96);
  assert.equal(row(restored.frames,'andromeda')[3],337);
 });
