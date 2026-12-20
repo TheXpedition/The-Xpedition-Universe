@@ -171,8 +171,8 @@ test('the intro waits for playable video, while stage artwork loads in parallel'
  finishArtwork();await new Promise(resolve=>setImmediate(resolve));assert.equal(artworkFinished,true);
 });
 
-test('the returning competitor can use the Felix ceremony slot with a saved World result',()=>{
- const roster=[{id:'f',characterId:'felix',name:'Felix'},{id:'r',characterId:'roger',name:'Roger'}];
- const ranking=mapProtocolRanking({ranking:[{characterId:'vitany',name:'Vitany'},{characterId:'roger',name:'Roger'}]},roster).ranking;
- assert.deepEqual(ranking.map(({id,characterId,name})=>[id,characterId,name]),[['f','felix','Felix'],['r','roger','Roger']]);
+test('Vitany uses her own ceremony slot with a saved World result',()=>{
+ const roster=[{id:'v',characterId:'vitany',name:'Vitany Glambert'},{id:'r',characterId:'roger',name:'Roger'}];
+ const ranking=mapProtocolRanking({ranking:[{characterId:'vitany',name:'Vitany Glambert'},{characterId:'roger',name:'Roger'}]},roster).ranking;
+ assert.deepEqual(ranking.map(({id,characterId,name})=>[id,characterId,name]),[['v','vitany','Vitany Glambert'],['r','roger','Roger']]);
 });

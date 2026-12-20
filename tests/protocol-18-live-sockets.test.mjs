@@ -9,7 +9,7 @@ const secret='isolated-socket-load-test-secret-32-characters-long';
 test('Current WebSocket contestants receive ceremony state and director pause/resume on time', {timeout:180000},async()=>{
  let f,dedicated,database;
  const players=PROTOCOL_PARTICIPANTS.map((character,i)=>({
-  id:'load-player-'+String(i+1).padStart(2,'0'),character:character==='felix'?'vitany':character,zone:'base',x:900+i*10,y:700
+  id:'load-player-'+String(i+1).padStart(2,'0'),character,zone:'base',x:900+i*10,y:700
  }));
  const actors=[{id:STAFF_ID,character:'maria-villegas',zone:'base',x:750,y:700},...players];
  try{
