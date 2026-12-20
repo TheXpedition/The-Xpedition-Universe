@@ -1,3 +1,4 @@
+import {PROTOCOL_PARTICIPANTS} from '../public/juegos/world-shelters.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
@@ -49,7 +50,7 @@ test('STAFF can launch a ceremony with bots from World home even while its World
   await page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('EN VIVO'),undefined,{timeout:30000});
   const result=await f.call('/api/world/x-protocol',STAFF_ID);
   assert.equal(result.status,200);
-  assert.equal(result.episode.roster.length,18);
+  assert.equal(result.episode.roster.length,PROTOCOL_PARTICIPANTS.length);
   assert.equal(result.episode.enrolled,true,'STAFF must be enrolled after redirecting from menu');
   assert.equal(result.episode.staff,true);
   await page.waitForFunction(()=>document.querySelector('#video')?.currentTime>.5,null,{timeout:20000});

@@ -1,3 +1,4 @@
+import {PROTOCOL_PARTICIPANTS} from '../public/juegos/world-shelters.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WebSocket} from 'ws';
@@ -6,7 +7,7 @@ import {startProtocolDedicatedServer} from '../protocol-dedicated-server.mjs';
 import {liveFixture,STAFF_ID} from './helpers/world-live-fixture.mjs';
 
 const KEY='xpedition-dedicated-world-test-secret-32-characters-long';
-test('real World and real independent engine share 18-player ceremonies without changing the existing browser WebSocket', {timeout:120000},async()=>{
+test('real World and real independent engine share ceremonies with the current cast without changing the existing browser WebSocket', {timeout:120000},async()=>{
  let dedicated,database,fixture;
  try{
   fixture=await liveFixture('dedicated-world-network',[
@@ -24,7 +25,7 @@ test('real World and real independent engine share 18-player ceremonies without 
   const plan=await fixture.call('/api/world/x-protocol/start-plan',STAFF_ID);
   assert.equal(plan.status,200,'World STAFF menu must reach the independent engine');
   assert.equal(plan.connected,1,'real World human participants must arrive through the bridge');
-  assert.equal(plan.missing,17);
+  assert.equal(plan.missing,PROTOCOL_PARTICIPANTS.length-1);
   assert.equal((await fixture.call('/api/world/x-protocol/start-live','dedicated-human','POST',{fillBots:true})).status,403);
   const started=await fixture.call('/api/world/x-protocol/start-live',STAFF_ID,'POST',{fillBots:true});
   assert.equal(started.status,200,JSON.stringify(started));
@@ -36,10 +37,10 @@ test('real World and real independent engine share 18-player ceremonies without 
   for(const p of peers)fixture.send(p,{type:'protocol-subscribe'});
   const latest=p=>p.messages.filter(m=>m.type==='protocol-state').at(-1)?.episode;
   await wait(()=>peers.every(p=>latest(p)?.phase==='ELIMINATION_LOADING'));
-  assert.equal(latest(staff).roster.length,18);
+  assert.equal(latest(staff).roster.length,PROTOCOL_PARTICIPANTS.length);
   assert.equal(latest(staff).roster.filter(p=>!p.bot).length,1);
   assert.equal(latest(staff).staff,true);
-  assert.equal(latest(observer).roster.length,18);
+  assert.equal(latest(observer).roster.length,PROTOCOL_PARTICIPANTS.length);
   for(const [index,p] of peers.entries())fixture.send(p,{type:'protocol-ready',ceremonyId:started.ceremonyId,requestId:'ready-'+index});
   await wait(()=>peers.every((p,index)=>p.messages.some(m=>m.type==='protocol-ready-ack'&&m.ceremonyId===started.ceremonyId&&m.requestId==='ready-'+index&&m.accepted===true)));
   await wait(()=>peers.every(p=>latest(p)?.phase==='INTRO_VIDEO'));
@@ -75,7 +76,7 @@ test('real World and real independent engine share 18-player ceremonies without 
   assert.equal((await fixture.call('/api/world/bootstrap','dedicated-human')).protocolInvite,null);
   const row=await database.one('SELECT state FROM world_environment WHERE id=?','x-protocol');
   assert.equal(JSON.parse(row.state).id,started.ceremonyId);
-  assert.equal(JSON.parse(row.state).roster.length,18);
+  assert.equal(JSON.parse(row.state).roster.length,PROTOCOL_PARTICIPANTS.length);
   let ended=false;
   for(let attempt=0;attempt<100;attempt++){
    const current=await fixture.call('/api/world/x-protocol/performance',STAFF_ID);

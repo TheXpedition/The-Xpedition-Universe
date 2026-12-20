@@ -1,3 +1,4 @@
+import {PROTOCOL_PARTICIPANTS} from '../public/juegos/world-shelters.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -13,7 +14,7 @@ const HUMAN='3b84793e-bcbb-4d47-84c4-3317c0f0c6e7';
 const secret='a-unique-shared-test-secret-that-is-at-least-thirty-two-characters';
 const until=async(fn,ms=9000)=>{const end=Date.now()+ms;while(Date.now()<end){if(await fn())return;await new Promise(resolve=>setTimeout(resolve,45));}assert.fail('Dedicated protocol bridge did not satisfy condition');};
 
-test('separate HTTP/WebSocket ceremony engine owns one 18-cast episode and preserves World sockets, stats and authority', {timeout:70000},async()=>{
+test('separate HTTP/WebSocket ceremony engine owns one episode with the current cast and preserves World sockets, stats and authority', {timeout:70000},async()=>{
  const folder=await fs.mkdtemp(path.join(os.tmpdir(),'protocol-dedicated-'));
  const db=await openDatabase(folder),now=Date.now();
  let dedicated,proxy,gateway;
@@ -50,7 +51,7 @@ test('separate HTTP/WebSocket ceremony engine owns one 18-cast episode and prese
   await new Promise(resolve=>gateway.listen(0,'127.0.0.1',resolve));
   const url='http://127.0.0.1:'+gateway.address().port;
   const plan=await (await fetch(url+'/api/world/x-protocol/start-plan')).json();
-  assert.equal(plan.expected,18);
+  assert.equal(plan.expected,PROTOCOL_PARTICIPANTS.length);
   assert.equal(plan.connected,1);
   const begin=await fetch(url+'/api/world/x-protocol/start-live',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fillBots:true})});
   const started=await begin.json();
@@ -59,7 +60,7 @@ test('separate HTTP/WebSocket ceremony engine owns one 18-cast episode and prese
   await until(()=>proxy.phase()==='ELIMINATION_LOADING');
   assert.equal(proxy.enrolled(STAFF),true);
   const current=await db.one('SELECT state FROM world_environment WHERE id=?','x-protocol');
-  assert.equal(JSON.parse(current.state).roster.length,18);
+  assert.equal(JSON.parse(current.state).roster.length,PROTOCOL_PARTICIPANTS.length);
   assert.equal(ws.readyState,1,'the STAFF World socket stays online');
   assert.equal(humanSocket.readyState,1,'the human World socket stays online');
   assert.equal(JSON.parse(current.state).roster.filter(p=>!p.bot).length,1);
@@ -67,15 +68,15 @@ test('separate HTTP/WebSocket ceremony engine owns one 18-cast episode and prese
   await proxy.handle(staff,{type:'protocol-subscribe'});
   await until(()=>outbound.some(x=>x.type==='protocol-state'&&x.episode?.id===started.ceremonyId));
   const state=outbound.filter(x=>x.type==='protocol-state').at(-1);
-  assert.equal(state.episode.roster.length,18);
+  assert.equal(state.episode.roster.length,PROTOCOL_PARTICIPANTS.length);
   assert.equal(state.episode.staff,true);
-  await until(()=>outbound.some(x=>x.userId===HUMAN&&x.type==='protocol-state'&&x.episode?.roster?.length===18));
+  await until(()=>outbound.some(x=>x.userId===HUMAN&&x.type==='protocol-state'&&x.episode?.roster?.length===PROTOCOL_PARTICIPANTS.length));
   // World writes the item; the separated engine notices through the bridge
   // without duplicating the item's ownership or persistence layer.
   const advantageId='abcdeabc-0000-4000-8000-abcdef123456';
   await db.run('INSERT INTO world_shop_items(id,owner,kind,ref,state,payload,created,updated) VALUES(?,?,?,?,?,?,?,?)',advantageId,HUMAN,'advantage','extra_votes','owned','{}',now,now);
   proxy.notifyShopChange([HUMAN]);
-  await until(async()=>{const v=await fetch(url+'/api/world/x-protocol',{headers:{'x-test-user':HUMAN}});if(!v.ok)return false;const data=await v.json();return data.episode?.roster?.length===18;});
+  await until(async()=>{const v=await fetch(url+'/api/world/x-protocol',{headers:{'x-test-user':HUMAN}});if(!v.ok)return false;const data=await v.json();return data.episode?.roster?.length===PROTOCOL_PARTICIPANTS.length;});
   // The LOADING phase does not yet allow advantage activation; verify the
   // canonical episode inventory records the purchase, without disclosing the
   // private advantage to other players before its voting window.
