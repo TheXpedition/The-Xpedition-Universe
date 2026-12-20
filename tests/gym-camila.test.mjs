@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {createGymCamila} from '../world-gym-camila.mjs';
-import {GYM_CAST,GUIDE_SECONDS,START_DELAY,STAGES,atHeight,beltBounds,botInput,hazardPosition,platformX,readSegmentFrame,resumeRunner,segmentFrame,surfaceHeight,STEP,spawn,stepRunner,upgradeRunnerLayout} from '../public/juegos/gym-camila/course.mjs';
-import {boulderAt,bridgeGone,OXYGEN,ropeEnd,segmentAt,swimCell} from '../public/juegos/gym-camila/segments.mjs';
+import {GYM_CAST,GUIDE_SECONDS,START_DELAY,STAGES,atHeight,beltBounds,botInput,hazardPosition,ladderBlocksJump,platformX,readSegmentFrame,resumeRunner,segmentFrame,surfaceHeight,STEP,spawn,stepRunner,upgradeRunnerLayout} from '../public/juegos/gym-camila/course.mjs';
+import {boulderAt,bridgeGone,OXYGEN,personalBoulderAt,ropeEnd,segmentAt,swimCell} from '../public/juegos/gym-camila/segments.mjs';
 import {WORLD_CHALLENGE_CARDS} from '../public/juegos/world-challenge-cards.mjs';
 import {GYM_ATLAS,GYM_MOTIONS,runnerMotion} from '../public/juegos/gym-camila/motion.mjs';
 import sharp from 'sharp';
@@ -217,6 +217,42 @@ test('resuming preserves oxygen and the local obstacle timer and realigns a movi
  assert.equal(climbing.x,platformX(lift,25)+43);
  assert.equal(climbing.y,lift.y);
  assert.equal(climbing.checkpoint,escape.firstCheckpoint);
+});
+
+test('jump stays off at each ladder and resumes immediately on the upper deck',()=>{
+ const dam=STAGES[1];
+ for(const climb of dam.segments.filter(s=>s.kind==='escape')){
+  const ladder=climb.ladders[0],time=10;
+  const p={...spawn(),stage:1,x:ladder.x,y:ladder.bottom,ground:climb.entry,section:'escape',entered:time};
+  assert(ladderBlocksJump(p));
+  stepRunner(p,{jump:true},time);
+  assert.equal(p.y,ladder.bottom);
+  assert.equal(p.buffer,0);
+  stepRunner(p,{jump:true,vertical:-1},time+STEP);
+  assert.equal(p.climbing,true);
+  for(let i=2;i<32&&p.climbing;i++)stepRunner(p,{jump:true,vertical:-1},time+i*STEP);
+  assert.equal(p.y,ladder.top);
+  assert.equal(p.ground,climb.ladderDecks[0]);
+  assert.equal(ladderBlocksJump(p),false);
+  stepRunner(p,{jump:true},time+1.1);
+  assert(p.y<ladder.top,'the first jump at the upper deck should work');
+ }
+ const ordinary=spawn();
+ stepRunner(ordinary,{jump:true},1);
+ assert(ordinary.y<337,'jump also works outside the ladder segments');
+});
+
+test('a later runner starts a separate boulder without moving another runner’s boulder',()=>{
+ const section=STAGES[0].segments.find(seg=>seg.kind==='chase');
+ const ahead={...spawn(),x:section.begin+1800,section:'chase',entered:20};
+ const newcomer={...spawn(),x:section.begin,section:'chase',entered:31};
+ const first=personalBoulderAt(section,ahead,31);
+ assert(first>section.begin+1400,'the boulder has gained speed in the chase');
+ assert.equal(personalBoulderAt(section,newcomer,31),section.begin-225);
+ assert.equal(personalBoulderAt(section,ahead,31),first);
+ assert(personalBoulderAt(section,ahead,32)>first);
+ assert.equal(personalBoulderAt(section,{...ahead,section:null},32),null);
+ assert.equal(personalBoulderAt(section,{...ahead,x:section.end},32),null);
 });
 
 test('checkpoints recover runners from the boulder and oxygen loss, and bubbles refill air',()=>{

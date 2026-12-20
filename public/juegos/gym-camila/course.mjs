@@ -319,13 +319,22 @@ function ropeMotion(p,s,input,time,dt){
  return false;
 }
 
-function climb(p,s,input,dt){
- const ladder=s.ladders.find(l=>Math.abs(p.x-l.x)<23&&p.y>=l.top-4&&p.y<=l.bottom+7);
- if(!ladder||input.jump||input.dir&&!input.vertical||!p.climbing&&input.vertical!==-1){
+function ladderAt(section,p){
+ if(section?.kind!=='escape')return null;
+ return section.ladders.find(l=>Math.abs(p.x-l.x)<23&&p.y>l.top&&p.y<=l.bottom+7);
+}
+
+export function ladderBlocksJump(p){
+ return !!(p?.stage===1&&ladderAt(segmentAt(STAGES[1],p.x),p));
+}
+
+function climb(p,s,ladder,input,dt){
+ if(!ladder||input.dir&&!input.vertical||!p.climbing&&input.vertical!==-1){
   p.climbing=false;
   return false;
  }
  p.x=ladder.x;p.vx=p.vy=0;p.ground=null;p.climbing=true;
+ p.coyote=0;p.buffer=0;
  p.y=clamp(p.y+(input.vertical||0)*103*dt,ladder.top,ladder.bottom);
  if(p.y===ladder.top){
   p.climbing=false;
@@ -345,9 +354,10 @@ export function stepRunner(p,input,time,dt=STEP){
  if(section?.kind==='chase'&&p.x<boulderAt(section,time,p.entered)+66){respawn(p,level);return;}
  if(section?.kind==='swim'&&tunnel(p,section,input,time,dt,level))return;
  if(section?.kind==='ropes'&&ropeMotion(p,section,input,time,dt))return;
+ const ladder=ladderAt(section,p);
  if(section?.kind==='escape'){
   if(!p.escaped&&p.y-21>floodAt(time,p.entered)){respawn(p,level);return;}
-  if(climb(p,section,input,dt))return;
+  if(climb(p,section,ladder,input,dt))return;
  }
  const cart=section?.kind==='cart'&&p.x>=section.begin;
  const platform=p.ground===null?null:level.terrain[p.ground];
@@ -358,7 +368,7 @@ export function stepRunner(p,input,time,dt=STEP){
  const underGantry=overhead?.kind==='gantry'&&Math.abs(p.x-overhead.x)<overhead.w/2+8-.1;
  p.duck=grounded&&(input.duck===true||!!p.duck&&underGantry);
  p.coyote=grounded?.105:Math.max(0,p.coyote-dt);
- p.buffer=p.duck?0:input.jump?.13:Math.max(0,p.buffer-dt);
+ p.buffer=p.duck||ladder?0:input.jump?.13:Math.max(0,p.buffer-dt);
  const direction=cart?1:input.dir||0;
  let carry=0;
  if(grounded&&platform.belt){

@@ -1,4 +1,4 @@
-import {boulderAt,floodAt,GYM_GROUND as BASE,ropeEnd,swimCell} from './segments.mjs';
+import {personalBoulderAt,floodAt,GYM_GROUND as BASE,ropeEnd,swimCell} from './segments.mjs';
 
 const TAU=Math.PI*2;
 const random=n=>{const x=Math.sin(n*35.771+4)*21761.341;return x-Math.floor(x);};
@@ -201,19 +201,19 @@ export function makeGymSegmentArt(ctx,atlas){
    }
   }
  }
- function draw(s,r,players,left,width,time,top,height,prop){
+ function draw(s,r,players,left,width,time,top,height,prop,chaseRunner=r){
   if(!s)return;
   const within=x=>x>=left-180&&x<=left+width+180;
-  if(s.kind==='chase'){
-   const finished=r?.x>=s.end;
-   const x=finished?s.end-78:boulderAt(s,time,r?.section===s.kind?r.entered:time);
-   for(let n=0;n<(finished?0:11);n++){
+  const rock=personalBoulderAt(s,chaseRunner,time);
+  if(rock!==null&&within(rock)){
+   const x=rock;
+   for(let n=0;n<11;n++){
     const age=(time*1.8+n*.13)%1;
     ctx.globalAlpha=(1-age)*.38;
     disk(ctx,x-55-age*103,BASE-8-age*(11+random(n)*30),4+age*14,'#d59a72');
    }
    ctx.globalAlpha=1;
-   rotated('rock',x,BASE-66,152,finished?1.7:time*2.75);
+   rotated('rock',x,BASE-66,152,x/70);
   }
   if(s.kind==='ropes'){
    const from=s.ropes[0].x-100,to=s.ropes.at(-1).x+100;

@@ -3,7 +3,7 @@ import {worldIcon} from '../world-icons.mjs';
 import {LoopingMusic} from '../world-music.mjs';
 import {mountMariaVoice} from '../world-maria-voice-ui.mjs';
 import {bindWorldTouch} from '../world-touch.mjs';
-import {GUIDE_SECONDS,START_DELAY,STAGES,STEP,readSegmentFrame,spawn,standings,stepRunner,timeLabel,totalProgress} from './course.mjs';
+import {GUIDE_SECONDS,START_DELAY,STAGES,STEP,ladderBlocksJump,readSegmentFrame,spawn,standings,stepRunner,timeLabel,totalProgress} from './course.mjs';
 import {OXYGEN,SECTION_DETAILS} from './segments.mjs';
 import {createGymScene} from './scene.mjs';
 
@@ -228,7 +228,7 @@ const direction=()=>(Number(keys.has('right'))-Number(keys.has('left')))||touchX
 const vertical=()=>(Number(keys.has('duck'))-Number(keys.has('up')))||touchY;
 const inputFrame=(jump=false)=>({dir:direction(),vertical:vertical(),duck:vertical()>0,jump});
 function sendMotion(jump=false){
- if(!canControl()||game.paused)return;
+ if(!canControl()||game.paused||jump&&ladderBlocksJump(predicted))return;
  const msg={...inputFrame(jump),seq:++seq};
  if(wire('motion',msg)){motionLog.push({...msg,at:performance.now()});if(motionLog.length>70)motionLog.shift();}
  if(jump)jumpQueued=true;
@@ -314,6 +314,12 @@ function ranked(t,fresh=false){
  return standings(rows);
 }
 function raceHUD(clock,order,target){
+ const jumpBlocked=ladderBlocksJump(predicted);
+ const jumpButton=$('touch-jump');
+ if(jumpButton.disabled!==jumpBlocked){
+  jumpButton.disabled=jumpBlocked;
+  jumpButton.setAttribute('aria-label',jumpBlocked?'Salto desactivado en la escalera':'Saltar');
+ }
  const r=target?.runner,stage=r?.stage??0,level=STAGES[stage],section=SECTION_DETAILS[r?.section];
  const sectionKey=stage+':'+r?.section;
  $('race-clock').querySelector('strong').textContent=timeLabel(Math.max(0,clock));

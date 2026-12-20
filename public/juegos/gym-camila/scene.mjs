@@ -367,7 +367,10 @@ export function createGymScene(canvas){
   }
   const visibleSegments=level.segments.filter(s=>s.end>camera-230&&s.begin<camera+width+170);
   ctx.save();ctx.translate(-camera,0);
-  for(const s of visibleSegments)segmentArt.draw(s,focused,players.filter(p=>p.runner.stage===stage),camera,width,time,-originY,height,prop);
+  const racersOnStage=players.filter(p=>p.runner.stage===stage);
+  const own=players.find(p=>p.id===self&&!p.bot);
+  const chaseRunner=own?(own.runner.stage===stage?own.runner:null):focused;
+  for(const s of visibleSegments)segmentArt.draw(s,focused,racersOnStage,camera,width,time,-originY,height,prop,chaseRunner);
   ctx.restore();
   for(const p of set)deck(p,camera,time);
   ctx.save();ctx.translate(-camera,0);
@@ -393,7 +396,7 @@ export function createGymScene(canvas){
    }
   }
   const visible=players.filter(({runner:r})=>r.stage===stage&&r.x>camera-45&&r.x<camera+width+45);
-  const playerView=players.some(p=>p.id===self&&!p.bot);
+  const playerView=!!own;
   const labels=[];
   visible.sort((a,b)=>Number(a.id===self)-Number(b.id===self));
   for(const p of visible){

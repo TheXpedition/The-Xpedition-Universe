@@ -2,7 +2,7 @@ export const SECTION_DETAILS={
  chase:['La gran persecución','Corre, salta los cortes y agáchate antes de las vigas.'],
  ropes:['Cuerdas oscilantes','Salta hacia la cuerda, balancéate y pulsa saltar para soltarte.'],
  bridge:['Puente colapsable','Salta los tablones que se desprenden.'],
- escape:['Escape vertical','Sube con ↑ o inclinando el joystick hacia arriba.'],
+ escape:['Escape vertical','Sube con ↑ o con el joystick. El salto vuelve al salir de la escalera.'],
  swim:['Túnel sumergido','Nada con el joystick o las flechas. Busca las burbujas de oxígeno.'],
  gears:['Engranajes gigantes','Espera la plataforma y salta de un engranaje a otro.'],
  cart:['Vagonetas mineras','La vagoneta avanza sola. Salta los cortes y agáchate bajo las vigas.']
@@ -116,7 +116,12 @@ export function ropeEnd(rope,time,lean=0){
 
 export function boulderAt(s,time,entered){
  const t=Math.max(0,time-entered);
- return Math.min(s.end-78,s.begin-225+147*t+.92*t*t);
+ return Math.min(s.end-78,s.begin-225+158*t+.84*t*t);
+}
+
+export function personalBoulderAt(segment,runner,time){
+ if(segment.kind!=='chase'||runner?.section!=='chase'||runner.x<segment.begin||runner.x>=segment.end)return null;
+ return boulderAt(segment,time,runner.entered);
 }
 
 export function floodAt(time,entered){
