@@ -7,7 +7,7 @@ import {createProtocol,applyProtocol,tickProtocol,protocolView} from '../public/
 import {EntryResources,prepareEntryResourcesForPlayback} from '../public/juegos/x-protocol/entry-loading.mjs';
 import {createProtocolMedia} from '../world-protocol-media.mjs';
 import {mapProtocolRanking} from '../world-protocol-results.mjs';
-import {SHELTER_PARTICIPANTS} from '../public/juegos/world-shelters.mjs';
+import {PROTOCOL_PARTICIPANTS} from '../public/juegos/world-shelters.mjs';
 
 test('all viewers finishing the intro releases the ceremony even if server clock was held for buffering',()=>{
  const state=createProtocol({now:0});
@@ -20,7 +20,7 @@ test('all viewers finishing the intro releases the ceremony even if server clock
 });
 
 test('staff start waits for viewer assets; recovered legacy loading has a bounded fallback',()=>{
- const s=createProtocol({now:0});s.roster=SHELTER_PARTICIPANTS.slice(0,5).map((characterId,i)=>({id:'p'+i,characterId,bot:i===0,connected:true,assetsReady:false}));s.phase='LOBBY';
+ const s=createProtocol({now:0});s.roster=PROTOCOL_PARTICIPANTS.slice(0,5).map((characterId,i)=>({id:'p'+i,characterId,bot:i===0,connected:true,assetsReady:false}));s.phase='LOBBY';
  s.media.intro={url:'/intro.mp4',duration:15000};
  assert.equal(protocolView(s).entryMedia.url,'/intro.mp4');applyProtocol(s,{type:'start'},{staff:true});assert.equal(s.phase,'ELIMINATION_LOADING');
  s.phase='ELIMINATION_LOADING';s.clock=0;s.phaseAt=0;s.at=0;s.visitors=[{id:'viewer',connected:true,assetsReady:false}];
@@ -55,7 +55,7 @@ test('Render ephemeral uploads are detected as missing and bundled intro remains
 });
 
 async function fixture(n=0){const dir=await fs.mkdtemp(path.join(os.tmpdir(),'protocol-entry-')),db=await openDatabase(dir),clients=new Map(),messages=[],prepared=[];let now=1000,svc,busy=false;
- for(const [i,id] of ['staff','viewer',...Array.from({length:n},(_,i)=>'p'+i)].entries()){await db.run('INSERT INTO users(id,name,name_key,email,avatar,created) VALUES(?,?,?,?,?,?)',id,id,id,id+'@example.invalid','Dani',now);const characterId=id==='staff'?'maria-villegas':id==='viewer'?'dani':SHELTER_PARTICIPANTS[i-2];clients.set(id,{user:{id,name:id},characterId,direct:id==='staff',zone:{id:'base'},p:{x:500,y:700},vitals:{},ws:{readyState:1}});}
+ for(const [i,id] of ['staff','viewer',...Array.from({length:n},(_,i)=>'p'+i)].entries()){await db.run('INSERT INTO users(id,name,name_key,email,avatar,created) VALUES(?,?,?,?,?,?)',id,id,id,id+'@example.invalid','Dani',now);const characterId=id==='staff'?'maria-villegas':id==='viewer'?'dani':PROTOCOL_PARTICIPANTS[i-2];clients.set(id,{user:{id,name:id},characterId,direct:id==='staff',zone:{id:'base'},p:{x:500,y:700},vitals:{},ws:{readyState:1}});}
  svc=createProtocolService({db,clients,now:()=>now,send:(c,m)=>messages.push({user:c.user.id,...m}),prepareSpeech:text=>prepared.push(text),can:async u=>u.id==='staff',canParticipate:async u=>u.id.startsWith('p'),beforeStart:async()=>{if(busy)throw Error('reto activo');},autoBots:true});await svc.ready;
  return {db,svc,clients,messages,prepared,setBusy(v){busy=v;},advance:async ms=>{now+=ms;await new Promise(r=>setTimeout(r,80));},current:async()=>JSON.parse((await db.one('SELECT state FROM world_environment WHERE id=?','x-protocol'))?.state||'null'),
  async http(route,input,user='staff'){let value;await svc.handleHttp({method:input===undefined?'GET':'POST'},{},new URL('http://test/api/world/x-protocol/'+route),clients.get(user).user,{body:async()=>input,json:(_,v)=>value=v});return value;},
@@ -64,11 +64,11 @@ async function fixture(n=0){const dir=await fs.mkdtemp(path.join(os.tmpdir(),'pr
 
 test('staff starts with no humans, confirms bots, summons staff and spectators, and ignores stale or unauthenticated readiness',async()=>{
  const f=await fixture();try{
-  assert.deepEqual(await f.http('start-plan'),{active:false,connected:0,expected:18,missing:18});
+  assert.deepEqual(await f.http('start-plan'),{active:false,connected:0,expected:13,missing:13});
   await assert.rejects(f.http('start-live',{}),/Confirma/);await assert.rejects(f.http('start-live',{fillBots:false}),/cuatro/);assert.equal(await f.current(),null);
   await assert.rejects(f.http('start-live',{fillBots:true},'viewer'),/Dirección/);
   f.setBusy(true);await assert.rejects(f.http('start-live',{fillBots:true}),/reto activo/);assert.equal(await f.current(),null);f.setBusy(false);
-  const start=await f.http('start-live',{fillBots:true}),s=await f.current();assert.equal(s.roster.length,18);assert(s.roster.every(p=>p.bot));assert.equal(s.phase,'ELIMINATION_LOADING');assert.deepEqual(new Set(f.messages.filter(m=>m.type==='protocol-start').map(m=>m.user)),new Set(['staff','viewer']));
+  const start=await f.http('start-live',{fillBots:true}),s=await f.current();assert.equal(s.roster.length,13);assert(s.roster.every(p=>p.bot));assert.equal(s.phase,'ELIMINATION_LOADING');assert.deepEqual(new Set(f.messages.filter(m=>m.type==='protocol-start').map(m=>m.user)),new Set(['staff','viewer']));
   assert.equal(f.prepared.length,2);assert(f.prepared[0].startsWith('Bienvenidos'));assert(f.prepared[1].includes('resultados'));
   assert.equal(f.svc.entry('viewer'),'/juegos/x-protocol/');assert.equal((await f.http('start-live',{fillBots:true})).ceremonyId,start.ceremonyId,'double clicks must not create a second ceremony');
   const staff=f.clients.get('staff'),viewer=f.clients.get('viewer');
@@ -105,7 +105,7 @@ test('STAFF can start a full-bot ceremony from World home without opening a Worl
   started=await post({fillBots:true});
   const current=await f.current();
   assert.equal(current.phase,'ELIMINATION_LOADING');
-  assert.equal(current.roster.length,18);
+  assert.equal(current.roster.length,13);
   assert.equal(current.roster.every(p=>p.bot),true);
   assert.equal(current.host,'staff');
   assert(current.visitors.some(p=>p.id==='staff'),'director must be in the live audience after joining');
@@ -140,7 +140,7 @@ test('staff can open, fill, start and recover the same ceremony through HTTP whe
   await assert.rejects(f.http('control',{type:'open'},'viewer'),/Solo Dirección/);
   const opened=await f.http('control',{type:'open'});
   assert.equal(opened.episode.phase,'LOBBY');
-  assert.equal((await f.http('control',{type:'fillBots',ceremonyId:opened.episode.id})).episode.roster.length,18);
+  assert.equal((await f.http('control',{type:'fillBots',ceremonyId:opened.episode.id})).episode.roster.length,13);
   const started=await f.http('control',{type:'start',ceremonyId:opened.episode.id});
   assert.equal(started.episode.phase,'ELIMINATION_LOADING');
   const paused=await f.http('control',{type:'pause',ceremonyId:opened.episode.id});
@@ -153,7 +153,7 @@ test('staff can open, fill, start and recover the same ceremony through HTTP whe
 });
 
 test('declining bots preserves exactly the real connected roster even on an auto-bots server',async()=>{
- const f=await fixture(4);try{assert.equal((await f.http('start-plan')).missing,14);const start=await f.http('start-live',{fillBots:false}),s=await f.current();assert.equal(s.id,start.ceremonyId);assert.equal(s.roster.length,4);assert(s.roster.every(p=>!p.bot));assert.equal(s.allowedCharacters.length,4);assert.equal(f.messages.filter(m=>m.type==='protocol-start').length,6);
+ const f=await fixture(4);try{assert.equal((await f.http('start-plan')).missing,9);const start=await f.http('start-live',{fillBots:false}),s=await f.current();assert.equal(s.id,start.ceremonyId);assert.equal(s.roster.length,4);assert(s.roster.every(p=>!p.bot));assert.equal(s.allowedCharacters.length,4);assert.equal(f.messages.filter(m=>m.type==='protocol-start').length,6);
   assert.throws(()=>mapProtocolRanking({ranking:[{characterId:'peggy'},...s.roster]},s.roster),/ganador/,'a reduced cast cannot inherit a missing winner’s victory');
  }finally{await f.close();}
 });
@@ -169,4 +169,10 @@ test('the intro waits for playable video, while stage artwork loads in parallel'
  const ready=prepareEntryResourcesForPlayback({artwork:()=>new Promise(resolve=>{finishArtwork=()=>{artworkFinished=true;resolve();};}),media:async()=>{},fonts:Promise.resolve()});
  await ready;assert.equal(artworkFinished,false,'large cast images must not hold the video behind the 0/1 barrier');
  finishArtwork();await new Promise(resolve=>setImmediate(resolve));assert.equal(artworkFinished,true);
+});
+
+test('the returning competitor can use the Felix ceremony slot with a saved World result',()=>{
+ const roster=[{id:'f',characterId:'felix',name:'Felix'},{id:'r',characterId:'roger',name:'Roger'}];
+ const ranking=mapProtocolRanking({ranking:[{characterId:'vitany',name:'Vitany'},{characterId:'roger',name:'Roger'}]},roster).ranking;
+ assert.deepEqual(ranking.map(({id,characterId,name})=>[id,characterId,name]),[['f','felix','Felix'],['r','roger','Roger']]);
 });

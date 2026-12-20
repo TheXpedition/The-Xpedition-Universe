@@ -1,4 +1,4 @@
-const priority={WIN:0,HIGH:1,SAFE:2,SAFE_ADV:2,IDOL:2,ELIM_CANCELLED:2,LOW:3,BTM2:4,QUIT:5,DISQ:5,OUT:5,DEAD:5,ELIM:6};
+const priority={WIN:0,HIGH:1,SAFE:2,SAFE_ADV:2,IDOL:2,ELIM_CANCELLED:2,LOW:3,BTM2:4,BTM3:4,QUIT:5,DISQ:5,OUT:5,DEAD:5,ELIM:6};
 
 export function orderTrackCast({cast=[],episodes=[],final=null}){
  const rows=cast.map((person,index)=>{

@@ -50,13 +50,24 @@ export function createProtocolHistory({db,now=Date.now}){
  return {async record(s){if(s.id===FIRST_EPISODE_ID||!complete(s))return false;const key='x-protocol:public:'+s.id,old=parse((await db.one('SELECT state FROM world_environment WHERE id=?',key))?.state),all=old?[]:await rows(),users=new Map((s.roster.length?await db.all('SELECT id,name FROM users WHERE id IN ('+s.roster.map(()=>'?').join(',')+')',...s.roster.map(p=>p.id)):[]).map(p=>[p.id,p])),next=publicProtocolEpisode(s,{episode:old?.episode||Math.max(0,...all.map(e=>e.episode))+1,completedAt:old?.completedAt||now(),users});if(old?.displayOverrides)next.displayOverrides=old.displayOverrides;if(old&&JSON.stringify(old)===JSON.stringify(next))return false;await db.run('INSERT INTO world_environment(id,state,updated) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state,updated=excluded.updated',key,JSON.stringify(next),now());return true;},
   async list(){const episodes=[firstEpisode(),...(await rows()).map(e=>({...e,episode:e.episode+1}))],cast=new Map();
    const profiles=Object.assign({},...episodes.map(e=>e.displayOverrides?.profiles));
-   for(const e of episodes)e.cast=e.cast.map(person=>{
+   const trackAliases=Object.assign({},...episodes.map(e=>e.displayOverrides?.trackAliases));
+   for(const e of episodes){
+    const present=new Set(e.cast.map(p=>p.characterId));
+    for(const [id,result] of Object.entries(e.displayOverrides?.results||{})){
+     if(!present.has(id)&&character(id))e.cast.push({id,characterId:id,name:character(id).name,result});
+    }
+    e.cast=e.cast.map(person=>{
     const profile=profiles[person.characterId];
     const p={...person,result:e.displayOverrides?.results?.[person.characterId]||person.result};
     if(profile?.userName&&profile.profileId)Object.assign(p,{userName:profile.userName,profileId:profile.profileId,bot:false});
+    const alias=trackAliases[person.characterId];
+    if(alias){
+     p.characterId=alias.characterId||p.characterId;
+     p.name=alias.name||p.name;
+    }
     cast.set(p.characterId,p);
     return p;
-   });
+   });}
    const season=parse((await db.one('SELECT state FROM world_seasons WHERE id=?','antarctica-1'))?.state)||{},active=await db.all('SELECT user_id FROM world_contestants WHERE season=? AND status=?','antarctica-1','active'),winner=[...cast.values()].find(p=>season.winner&&p.id===season.winner),final=winner?{winner:winner.characterId,runners:active.length<=3?[...cast.values()].filter(p=>p.id!==season.winner&&active.some(a=>a.user_id===p.id)).map(p=>p.characterId):[]}:null;return {season:'Apocalypse II',episodes,cast:[...cast.values()],final};}
  };
 }
