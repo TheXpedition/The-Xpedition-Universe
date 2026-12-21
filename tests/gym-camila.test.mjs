@@ -2,11 +2,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {createGymCamila} from '../world-gym-camila.mjs';
-import {GYM_CAST,GUIDE_SECONDS,START_DELAY,STAGES,atHeight,beltBounds,botInput,hazardPosition,ladderBlocksJump,platformX,readSegmentFrame,resumeRunner,segmentFrame,surfaceHeight,STEP,spawn,stepRunner,upgradeRunnerLayout} from '../public/juegos/gym-camila/course.mjs';
+import {GYM_CAST,GUIDE_SECONDS,START_DELAY,STAGES,atHeight,beltBounds,botInput,hazardPosition,ladderBlocksJump,platformX,projectRunner,readSegmentFrame,resumeRunner,segmentFrame,surfaceHeight,STEP,spawn,stepRunner,upgradeRunnerLayout} from '../public/juegos/gym-camila/course.mjs';
 import {boulderAt,bridgeGone,OXYGEN,personalBoulderAt,ropeEnd,segmentAt,swimCell} from '../public/juegos/gym-camila/segments.mjs';
 import {WORLD_CHALLENGE_CARDS} from '../public/juegos/world-challenge-cards.mjs';
 import {GYM_ATLAS,GYM_MOTIONS,runnerMotion} from '../public/juegos/gym-camila/motion.mjs';
 import sharp from 'sharp';
+
+test('local rendering samples between physics ticks without advancing the real runner',()=>{
+ const runner=spawn(),input={dir:1,jump:false};
+ for(let i=0;i<12;i++)stepRunner(runner,input,i*STEP);
+ const original=structuredClone(runner),time=12*STEP;
+ const half=projectRunner(runner,input,time+STEP/2,STEP/2);
+ const full=projectRunner(runner,input,time+STEP,STEP);
+ assert(half.x>runner.x&&half.x<full.x);
+ assert.deepEqual(runner,original);
+ assert.deepEqual(projectRunner(runner,input,time+STEP,STEP*2),full);
+ const falling={...runner,y:5000,ground:false};
+ assert.equal(projectRunner(falling,input,time+STEP/2,STEP/2),falling);
+});
 
 function setup(snapshot){
  const peers=new Map(),views=new Map(),frames=new Map(),errors=new Map();

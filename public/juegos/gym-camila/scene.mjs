@@ -296,7 +296,7 @@ export function createGymScene(canvas){
  new ResizeObserver(resize).observe(canvas);
  function prepare(id){
   if(sprites.has(id))return;
-  const im=htmlImage(new URL('./art/motion/'+id+'.webp?v=crouch-1',import.meta.url).href);
+  const im=htmlImage(new URL('./art/motion/'+id+'.webp?v=steady-run-1',import.meta.url).href);
   const sprite={im,custom:true};
   im.addEventListener('error',()=>{sprite.im=htmlImage(spritePath(id));sprite.custom=false;},{once:true});
   sprites.set(id,sprite);

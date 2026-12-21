@@ -3,7 +3,7 @@ import {worldIcon} from '../world-icons.mjs';
 import {LoopingMusic} from '../world-music.mjs';
 import {mountMariaVoice} from '../world-maria-voice-ui.mjs';
 import {bindWorldTouch} from '../world-touch.mjs';
-import {GUIDE_SECONDS,START_DELAY,STAGES,STEP,ladderBlocksJump,readSegmentFrame,spawn,standings,stepRunner,timeLabel,totalProgress} from './course.mjs';
+import {GUIDE_SECONDS,START_DELAY,STAGES,STEP,ladderBlocksJump,projectRunner,readSegmentFrame,spawn,standings,stepRunner,timeLabel,totalProgress} from './course.mjs';
 import {OXYGEN,SECTION_DETAILS} from './segments.mjs';
 import {createGymScene} from './scene.mjs';
 
@@ -27,7 +27,7 @@ const fullElement=()=>document.fullscreenElement||document.webkitFullscreenEleme
 const supportsFull=()=>!!(fullRoot.requestFullscreen&&document.fullscreenEnabled||fullRoot.webkitRequestFullscreen&&document.webkitFullscreenEnabled);
 let game,socket,connected=false,muted=false,pending=false,attempts=0;
 let reconnectTimer,rejoining=false,blockedSession=false;
-let latest,history=[],predicted,predictedTime=0,visualX=0,visualY=0,jumpQueued=false,seq=0,ack=0,rtt=.07;
+let latest,history=[],predicted,predictedTime=0,predictionTarget=0,visualX=0,visualY=0,jumpQueued=false,seq=0,ack=0,rtt=.07;
 let previous=0,nextPaint=0,frameRequest=0,lastHUD=0,lastSection=-1,announceTimer,noticeTimer,renderedResults=null,lastNotice='';
 const motionLog=[],keys=new Set(),bubbles=new Map();
 let touchX=0,touchY=0;
@@ -254,9 +254,12 @@ window.addEventListener('keyup',event=>{const name=commands[event.code];if(name&
 setInterval(()=>{if(canControl()&&(keys.size||touchX||touchY))sendMotion();},230);
 
 function predictStep(r,input,time){
- const trial={...r,splits:[...r.splits]};
- stepRunner(trial,input,time);
- if(trial.stage===r.stage&&trial.falls===r.falls&&trial.finishedAt===r.finishedAt)Object.assign(r,trial);
+ const next=projectRunner(r,input,time,STEP);
+ if(next!==r)Object.assign(r,next);
+}
+function sampleRunner(r,jump,from,to){
+ const dt=Math.min(STEP,to-from);
+ return projectRunner(r,inputFrame(jump),from+dt,dt);
 }
 function acceptFrame(packet){
  const resumed=rejoining&&packet.id===game?.id;
@@ -276,11 +279,12 @@ function acceptFrame(packet){
   }
   const arrived=predicted?.finishedAt==null&&mine.finishedAt!==null;
   const transition=!predicted||predicted.stage!==mine.stage||predicted.falls!==mine.falls||arrived;
-  const old=predicted;
+  const old=predicted,oldTime=predictedTime,oldJump=jumpQueued;
   predicted={...mine};predictedTime=packet.time;
   if(!packet.paused&&!transition){
    const stillPending=motionLog.some(m=>m.seq>ack&&m.jump&&t-m.at<230);
-   const end=packet.time+Math.min(.13,rtt*.5+.026);
+   const end=Math.max(predictionTarget,packet.time+Math.min(.13,rtt*.5+.026));
+   predictionTarget=end;
    let replayJump=stillPending;
    while(predictedTime+STEP<=end){
     predictedTime+=STEP;
@@ -288,9 +292,12 @@ function acceptFrame(packet){
     replayJump=false;
    }
    if(stillPending&&!replayJump)jumpQueued=false;
-   visualX=clamp(old.x+visualX-predicted.x,-46,46);
-   visualY=clamp(old.y+visualY-predicted.y,-32,32);
-  }else{visualX=visualY=0;}
+   const before=sampleRunner(old,oldJump,oldTime,end);
+   const after=sampleRunner(predicted,jumpQueued,predictedTime,end);
+   const errorX=before.x-after.x,errorY=before.y-after.y;
+   if(Math.abs(errorX)>.65)visualX=clamp(visualX+errorX,-46,46);
+   if(Math.abs(errorY)>.65)visualY=clamp(visualY+errorY,-32,32);
+  }else{predictionTarget=packet.time;visualX=visualY=0;}
   if(arrived||resumed)renderState();
  }
  else if(resumed)renderState();
@@ -298,12 +305,12 @@ function acceptFrame(packet){
  if(game.phase==='finished')renderResults();
 }
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-function racers(t){
+function racers(t,local=predicted){
  const a=history.findLast(f=>f.time<=t)??history[0],b=history.find(f=>f.time>=t)??latest;
  return game.players.flatMap(p=>{
   const from=a?.mapped.get(p.id),to=b?.mapped.get(p.id);
   if(!from&&!to)return [];
-  if(p.id===game.self&&predicted)return [{...p,runner:{...predicted,x:predicted.x+visualX,y:predicted.y+visualY}}];
+  if(p.id===game.self&&predicted)return [{...p,runner:{...predicted,x:local.x+visualX,y:local.y+visualY}}];
   if(!from||!to||from.stage!==to.stage||from.falls!==to.falls)return [{...p,runner:to??from}];
   const blend=a.time===b.time?0:clamp((t-a.time)/(b.time-a.time),0,1);
   return [{...p,runner:{...to,x:from.x+(to.x-from.x)*blend,y:from.y+(to.y-from.y)*blend}}];
@@ -375,16 +382,19 @@ function draw(timestamp){
  const dt=previous?Math.min(.08,(timestamp-previous)/1000):.016;previous=timestamp;
  const age=latest?clamp((timestamp-latest.at)/1000,0,.25):0,clock=latest?.time??game.time;
  const present=game.paused?clock:clock+age;
+ let sampled=predicted;
  if(predicted&&canControl()&&!game.paused){
-  const end=present+Math.min(.13,rtt*.5+.026);
+  const end=Math.max(predictionTarget,present+Math.min(.13,rtt*.5+.026));
+  predictionTarget=end;
   while(predictedTime+STEP<=end){
    predictedTime+=STEP;
    predictStep(predicted,inputFrame(jumpQueued),predictedTime);
    jumpQueued=false;
   }
+  sampled=sampleRunner(predicted,jumpQueued,predictedTime,end);
  }
  visualX*=Math.max(0,1-13*dt);visualY*=Math.max(0,1-13*dt);
- const players=racers(game.paused?clock:present-.13);
+ const players=racers(game.paused?clock:present-.13,sampled);
  const order=standings(players),follow=$('follow').value;
  const target=players.find(p=>p.id===(follow||game.self))??order[0];
  for(const [id,msg] of bubbles)if(timestamp>=msg.until)bubbles.delete(id);

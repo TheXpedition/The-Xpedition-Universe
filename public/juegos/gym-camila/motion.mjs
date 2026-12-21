@@ -21,7 +21,8 @@ export function runnerMotion(runner,clock,previous){
  const landedNow=grounded&&previous?.air&&previous.stage===runner.stage&&previous.falls===runner.falls;
  if(landedNow)landed=clock;
  if(!grounded||previous?.stage!==runner.stage||previous?.falls!==runner.falls)landed=-Infinity;
- if(Math.abs(runner.vx)>18)stride+=seconds*(1.15+Math.abs(runner.vx)*.008);
+ const speed=Math.abs(runner.vx);
+ if(speed>18)stride+=seconds*(runner.duck?1.15+speed*.008:1.02+speed*.0052);
  const after=clock-landed;
  let action,value;
  if(runner.finishedAt!==null){action='finish';value=(clock-runner.finishedAt)*.85;}

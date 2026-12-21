@@ -432,6 +432,13 @@ export function stepRunner(p,input,time,dt=STEP){
  }
 }
 
+// Preview at most one tick without predicting a respawn, a stage change or a result.
+export function projectRunner(r,input,time,dt){
+ if(dt<=0)return r;
+ const next={...r,splits:[...r.splits]};
+ stepRunner(next,input,time,Math.min(STEP,dt));
+ return next.stage===r.stage&&next.falls===r.falls&&next.finishedAt===r.finishedAt?next:r;
+}
 function respawn(p,level){
  const cp=level.checkpoints[p.checkpoint];
  p.x=cp?.x??96;p.y=cp?.y??BASE;p.ground=cp?cp.platform:0;

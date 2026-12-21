@@ -46,7 +46,7 @@ function racePose(m,action,t){
  const stride=2*Math.PI*t;
  const stance={
   idle:[Math.sin(stride)*.012,Math.sin(stride)*.01],
-  run:[-.20,.034-Math.cos(stride*2)*.023],
+  run:[-.20,.022-Math.cos(stride*2)*.0065],
   jump:[lerp(-.18,.055,t),.023+Math.sin(Math.PI*t)*.037],
   land:[-.19*Math.sin(Math.PI*t),.102*Math.sin(Math.PI*t)],
   recover:[-.21*(1-t),.11*(1-t)],
